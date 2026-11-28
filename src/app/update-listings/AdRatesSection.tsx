@@ -70,8 +70,8 @@ export default function AdRatesSection() {
     <section className="card flex flex-col gap-3 p-3">
       <p className="t-title">Ad rates</p>
       <p className="t-small text-muted">
-        Puts every live listing at the ad rate a new listing would get: 3% under $8, 5% under $15, usually 9%, lower for
-        high interest or few other copies, higher for low interest or a crowded search. Only the ad rate changes.
+        Puts every live listing at the ad rate a new listing would get, between 5% and 11%: usually 9%, lower for cheap
+        CDs, high interest or few other copies, higher for dearer CDs, low interest or a crowded search. Only the ad rate changes.
       </p>
       <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={check}>
         {busy === "checking" ? <Spinner /> : <Icon name="search" size={18} />}{" "}

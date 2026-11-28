@@ -390,7 +390,7 @@ function FeeNote() {
     <p className="t-small flex gap-2 px-1 text-muted">
       <Icon name="alert" size={16} className="mt-0.5" />
       <span>
-        Net is the price minus eBay&apos;s {f.finalValuePercent}% fee and the CD&apos;s ad fee (3% under $8, usually 9%; both on price plus{" "}
+        Net is the price minus eBay&apos;s {f.finalValuePercent}% fee and the CD&apos;s ad fee (5% to 11% by price and interest, usually 9%; both on price plus{" "}
         {formatMoney(f.shippingCharged, CURRENCY)} shipping), the order fee and {formatMoney(f.packaging, CURRENCY)} for the mailer. The
         shipping the buyer pays is taken to cover the label. Prices are for a used copy in any condition.
       </span>

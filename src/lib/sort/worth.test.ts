@@ -46,8 +46,8 @@ describe("netAfterFees", () => {
   it("takes eBay, promoted and order fees on price plus shipping, and the mailer", () => {
     // 20 + 7.99 = 27.99; 14.95% + 9% ad = 6.70; order fee 0.40; mailer 1.
     expect(netAfterFees(20)).toBeCloseTo(11.9, 2);
-    // A $2 CD at 3%: 9.99 x 17.95% = 1.79, 30 cent order fee.
-    expect(netAfterFees(2)).toBeCloseTo(2 - 1.79 - 0.3 - 1, 1);
+    // A $2 CD at 6%: 9.99 x 20.95% = 2.09, 30 cent order fee.
+    expect(netAfterFees(2)).toBeCloseTo(2 - 2.09 - 0.3 - 1, 1);
     // An explicit ad rate wins.
     expect(netAfterFees(20, undefined, 11)).toBeCloseTo(11.34, 2);
   });
