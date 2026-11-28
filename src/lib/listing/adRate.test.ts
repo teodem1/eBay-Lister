@@ -13,10 +13,9 @@ describe("adRate", () => {
     expect(adRate(undefined).percent).toBe(9);
   });
 
-  it("does not promote a cheap CD", () => {
-    const r = adRate(4);
-    expect(r.percent).toBe(0);
-    expect(r.reason).toMatch(/too cheap/);
+  it("promotes a CD under $8 at 3%, whatever the interest", () => {
+    expect(adRate(4).percent).toBe(3);
+    expect(adRate(4, { soldItems: items(10, 3), currentItems: [] }).percent).toBe(3);
   });
 
   it("uses the low rate under $15", () => {
@@ -41,10 +40,8 @@ describe("adRate", () => {
     expect(r.percent).toBe(5);
   });
 
-  it("drops the ad when the rate falls under eBay's 2%", () => {
-    // $10 low rate 5, high interest -3, no other copy -2 = 0
-    const r = adRate(10, { soldItems: items(6, 5), currentItems: [] });
-    expect(r.percent).toBe(0);
-    expect(r.reason).toMatch(/no ad needed/);
+  it("never goes under eBay's 2%", () => {
+    // $10 low rate 5, high interest -3, no other copy -2 = 0 -> 2
+    expect(adRate(10, { soldItems: items(6, 5), currentItems: [] }).percent).toBe(2);
   });
 });

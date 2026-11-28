@@ -7,6 +7,7 @@ import { TITLE_MAX } from "@/lib/listing/limits";
 import type { BatchRun, Proposal } from "@/lib/listing/types";
 import { priceChange, proposalRows, request as call, runLabel, toSend } from "./batchView";
 import WhyDetails from "./WhyDetails";
+import AdRatesSection from "./AdRatesSection";
 
 /**
  * Update live listings: starts a batch in a Claude Code cloud session (the optimise-listing
@@ -209,6 +210,8 @@ export default function UpdateListingsScreen() {
             ))}
           </section>
         )}
+
+        <AdRatesSection />
 
         {!state && !error && <p className="t-small text-muted">Loading…</p>}
 

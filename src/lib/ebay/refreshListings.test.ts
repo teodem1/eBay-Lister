@@ -120,7 +120,7 @@ describe("listLiveListings", () => {
     });
     const out = await listLiveListings(client, 0, 50);
     expect(out.listings).toEqual([
-      { sku: item.sku, listingId: "366831191940", title: item.product.title, price: 17.5, imageUrl: "https://i.ebayimg.com/a.jpg" },
+      { sku: item.sku, listingId: "366831191940", title: item.product.title, price: 17.5, imageUrl: "https://i.ebayimg.com/a.jpg", barcode: "075678154323", query: "Genesis Wind & Wuthering" },
     ]);
     expect(out.nextOffset).toBeUndefined();
   });
