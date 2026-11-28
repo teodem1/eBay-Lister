@@ -1,5 +1,6 @@
 "use client";
 
+import { adRate } from "@/lib/listing/adRate";
 import { canadianSoldForMore } from "@/lib/pricing/canadian";
 import { editionPrice } from "@/lib/pricing/edition";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -138,8 +139,11 @@ async function listOne(id: string): Promise<void> {
       draft = { ...draft, imageUrls: photos };
     }
 
-    // 3. Publish (shipping, Best Offer and promotion come from the server settings).
+    // 3. Publish (shipping and Best Offer come from the server settings; the ad rate from price, interest
+    // and competing copies, src/lib/listing/adRate.ts).
     patchAuto(id, { stage: "publishing", error: undefined });
+    const ad = adRate(draft.price, check);
+    draft = { ...draft, promotedPercent: ad.percent };
     const ok = await postJson<PublishOk>("/api/listing/publish", draft);
     autoStore.update(id, (x) => ({
       ...x,
@@ -153,6 +157,7 @@ async function listOne(id: string): Promise<void> {
         draft,
         error: undefined,
         promotedPercent: ok.promoted?.percent,
+        promotedReason: ad.reason,
         promotionError: ok.promotionError,
       },
     }));

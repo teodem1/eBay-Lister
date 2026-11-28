@@ -18,8 +18,8 @@ export interface EbayConfig {
   fulfillmentPolicyId?: string;
   paymentPolicyId?: string;
   returnPolicyId?: string;
-  /** Promoted Listings Standard ad rate (% of the sale) applied to every new listing; 0 = off. */
-  promotedPercent: number;
+  /** Promoted Listings Standard on new listings; the rate per listing comes from `adRate` (src/lib/listing/adRate.ts). */
+  promotionOn: boolean;
   /** Best Offer: lowest offer allowed, as % of the price (lower ones are declined); 0 = no Best Offer. */
   bestOfferMinPercent: number;
   /** Where the item ships from (inventory location). */
@@ -60,7 +60,7 @@ export function getEbayConfig(env: Record<string, string | undefined> = process.
     fulfillmentPolicyId: env.EBAY_FULFILLMENT_POLICY_ID || undefined,
     paymentPolicyId: env.EBAY_PAYMENT_POLICY_ID || undefined,
     returnPolicyId: env.EBAY_RETURN_POLICY_ID || undefined,
-    promotedPercent: parsePromotedPercent(env.EBAY_PROMOTED_PERCENT),
+    promotionOn: parsePromotionOn(env.EBAY_PROMOTED_PERCENT),
     bestOfferMinPercent: parseMinOfferPercent(env.EBAY_BEST_OFFER_MIN_PERCENT),
     location: {
       key: env.EBAY_LOCATION_KEY || "default-location",
@@ -71,10 +71,13 @@ export function getEbayConfig(env: Record<string, string | undefined> = process.
   };
 }
 
-/** eBay accepts ad rates from 2% to 100%. Anything else (or unset) turns promotion off. */
-export function parsePromotedPercent(value?: string): number {
-  const n = Number(value?.replace("%", "").trim());
-  return Number.isFinite(n) && n >= 2 && n <= 100 ? Math.round(n * 10) / 10 : 0;
+/**
+ * EBAY_PROMOTED_PERCENT is now only an off switch: "0", "off", "no" or "false" turns promotion off.
+ * Anything else (unset, or an old flat rate like 11) promotes at the per-listing rate from `adRate`.
+ */
+export function parsePromotionOn(value?: string): boolean {
+  const v = (value ?? "").replace("%", "").trim().toLowerCase();
+  return !["0", "off", "no", "false"].includes(v);
 }
 
 /** 1 to 99 (% of the price); anything else (or unset) = 0, off. */

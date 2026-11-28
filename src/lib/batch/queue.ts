@@ -84,6 +84,8 @@ export interface AutoState {
   draft?: ListingDraftLike;
   error?: string;
   promotedPercent?: number;
+  /** Why that ad rate (`adRate`), e.g. "$22, high interest, 2 copies listed". */
+  promotedReason?: string;
   promotionError?: string;
   revisedAt?: string;
   /** Discogs price guide, checked for CDs worth more than a usual CD (or with no eBay copies). */

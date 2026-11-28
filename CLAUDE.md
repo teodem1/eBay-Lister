@@ -98,7 +98,7 @@ Screens (phone first):
   on To list / Auto CDs are reused for free, `savedCheckFor` in `src/lib/pricing/savedCheck.ts`), then each CD gets exactly one
   `/api/price-suggestion` call by name (no barcode, so it never makes a second call; the 12 paid lookups are enforced in
   `runPricing`). A check that came back without sold prices (`soldLimitReached`) is never cached or carried to To list. CDs are ranked by
-  net after fees (`netAfterFees` in `src/lib/sort/worth.ts`: 14.95% eBay.ca Music fee + 11% promoted on price + $7.99
+  net after fees (`netAfterFees` in `src/lib/sort/worth.ts`: 14.95% eBay.ca Music fee + the CD's ad rate on price + $7.99
   shipping, order fee, $1 mailer) against a $3 / $5 / $10 bar. "Add N worth selling to To list" makes To list entries
   (`itemFromSort`) carrying the price check (`BatchItem.priceCheck`), which the listing screen reuses (`initial.priceCheck`).
 - Stack scans (To list and Auto) use `src/components/StackScan.tsx`: one barcode at a time, then a card with the CD found,
@@ -207,7 +207,7 @@ Server code:
 - `src/lib/ebay/publish.ts` — publish flow: location → inventory item → offer (create or update) → publish.
   Ported from `ebay_handler.py` in teodem1/ebay-item-listings-anthropic-claude.
 - `src/lib/ebay/oauth.ts` + `src/app/api/ebay/{connect,callback}` — one-time eBay sign-in that shows the refresh token for `EBAY_REFRESH_TOKEN` (needs `EBAY_RUNAME`).
-- Promoted Listings: after publish, `/api/listing/publish` adds the listing to a cost-per-sale campaign at `EBAY_PROMOTED_PERCENT` (or the draft's `promotedPercent`) via `EbaySellClient.promoteListing` (needs the `sell.marketing` scope).
+- Promoted Listings: after publish, `/api/listing/publish` adds the listing to a cost-per-sale campaign (one per rate) at the draft's `promotedPercent` via `EbaySellClient.promoteListing` (needs the `sell.marketing` scope). The rate is per listing (`adRate` in `src/lib/listing/adRate.ts`, all bands in `AD_RATE`): 9% usual, none under $8, 5% under $15, less for high interest or 0-1 competing copies, more for low interest or 15+ copies on a CD worth $15+, 2-12%. The listing screen shows it with its reason under the price (typing a rate sets `promotedPercentPicked`; "Use suggested" undoes it), Auto sets it at publish (reason on Review), Sort a pile nets with it. `EBAY_PROMOTED_PERCENT` is now only an off switch (0/off). Live listings keep the rate they were promoted at; Update live listings doesn't change ad rates.
 - `src/lib/ebay/config.ts` — env settings for both clients. Best Offer auto-declines offers under
   `EBAY_BEST_OFFER_MIN_PERCENT` (the seller uses 70) of the price.
 - sold-comps.com allowance: a 429/402 (or a 403 that says limit/quota) is `isSoldCompsLimit`; the price check then
