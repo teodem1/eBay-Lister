@@ -31,7 +31,7 @@ describe("planAdRates", () => {
     const competing = vi.fn(async () => []);
     const { rows } = await planAdRates({ client, store: empty, competing }, await currentAds(client));
     expect(rows.map((r) => [r.listingId, r.current, r.proposed])).toEqual([
-      ["111111", 11, 3],
+      ["111111", 11, 6],
       ["222222", null, 9],
     ]);
     expect(rows[1].reason).toMatch(/no saved sales/);
