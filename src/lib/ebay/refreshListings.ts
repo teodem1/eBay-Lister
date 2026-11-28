@@ -23,6 +23,9 @@ export interface LiveListing {
   title: string;
   price?: number;
   imageUrl?: string;
+  barcode?: string;
+  /** "Artist Album", as the stored sales are keyed by name. */
+  query: string;
 }
 
 export interface ListingContent {
@@ -85,6 +88,8 @@ export async function listLiveListings(
           title: String(p.title ?? ""),
           price: Number.isFinite(price) ? price : undefined,
           imageUrl: (p.imageUrls as string[] | undefined)?.[0],
+          barcode: barcodeOf(item),
+          query: queryFromListing(item),
         } satisfies LiveListing;
       }),
     );

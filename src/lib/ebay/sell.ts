@@ -442,6 +442,60 @@ export class EbaySellClient {
     return { campaignId };
   }
 
+  /** The seller's running, paused or scheduled cost-per-sale (Standard) campaigns on this marketplace. */
+  async listCostPerSaleCampaigns(): Promise<{ campaignId: string; campaignName: string }[]> {
+    const out: { campaignId: string; campaignName: string }[] = [];
+    for (let offset = 0; offset < 1000; offset += 100) {
+      const qs = new URLSearchParams({ campaign_status: "RUNNING,PAUSED,SCHEDULED", limit: "100", offset: String(offset) });
+      const res = await this.marketingRequest("GET", `/ad_campaign?${qs}`);
+      const data = await readBody(res);
+      if (res.status === 404) break;
+      if (!res.ok) throw new EbayApiError("list campaigns", res.status, data);
+      const campaigns =
+        (data as { campaigns?: { campaignId: string; campaignName: string; marketplaceId: string; fundingStrategy?: { fundingModel?: string } }[] })
+          .campaigns ?? [];
+      for (const c of campaigns) {
+        if (c.marketplaceId === this.config.marketplaceId && (c.fundingStrategy?.fundingModel ?? "COST_PER_SALE") === "COST_PER_SALE") {
+          out.push({ campaignId: c.campaignId, campaignName: c.campaignName });
+        }
+      }
+      if (campaigns.length < 100) break;
+    }
+    return out;
+  }
+
+  /** The ads in a campaign: listing and its ad rate (% of the sale). */
+  async listCampaignAds(campaignId: string): Promise<{ listingId: string; percent: number }[]> {
+    const out: { listingId: string; percent: number }[] = [];
+    for (let offset = 0; offset < 50_000; offset += 500) {
+      const res = await this.marketingRequest("GET", `/ad_campaign/${campaignId}/ad?limit=500&offset=${offset}`);
+      const data = await readBody(res);
+      if (res.status === 404) break;
+      if (!res.ok) throw new EbayApiError("list ads", res.status, data);
+      const ads = (data as { ads?: { listingId?: string; bidPercentage?: string }[] }).ads ?? [];
+      for (const a of ads) if (a.listingId) out.push({ listingId: a.listingId, percent: Number(a.bidPercentage) || 0 });
+      if (ads.length < 500) break;
+    }
+    return out;
+  }
+
+  /** Changes the ad rate of listings already in a campaign (up to 500 per call). Returns the listings eBay refused, with why. */
+  async updateAdRates(campaignId: string, changes: { listingId: string; percent: number }[]): Promise<Record<string, string>> {
+    const failed: Record<string, string> = {};
+    for (let i = 0; i < changes.length; i += 500) {
+      const part = changes.slice(i, i + 500);
+      const res = await this.marketingRequest("POST", `/ad_campaign/${campaignId}/bulk_update_ads_bid_by_listing_id`, {
+        requests: part.map((c) => ({ listingId: c.listingId, bidPercentage: c.percent.toFixed(1) })),
+      });
+      const data = await readBody(res);
+      if (!res.ok && res.status !== 207) throw new EbayApiError("update ad rates", res.status, data);
+      for (const r of (data as { responses?: { listingId?: string; statusCode?: number; errors?: { message?: string }[] }[] }).responses ?? []) {
+        if (r.listingId && r.statusCode && r.statusCode >= 300) failed[r.listingId] = r.errors?.[0]?.message ?? `eBay answered ${r.statusCode}`;
+      }
+    }
+    return failed;
+  }
+
   // ---------- Metadata (which conditions a category accepts) ----------
 
   /**

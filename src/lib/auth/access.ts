@@ -65,6 +65,7 @@ export const PHONE_ONLY = [
   "/api/batch/edit",
   "/api/batch/ask",
   "/api/learning/outcome",
+  "/api/ads/apply",
 ];
 
 export function isPhoneOnly(pathname: string): boolean {
