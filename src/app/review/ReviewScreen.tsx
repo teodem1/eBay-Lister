@@ -101,6 +101,11 @@ function ReviewCard({ item, onEdit, onDone }: { item: BatchItem; onEdit: () => v
           <b className="tabular-nums">{d ? formatMoney(d.price, "CAD") : ""}</b>
           {a.revisedAt && <span className="chip ml-2 bg-brand-soft py-0 text-brand-ink">Edited</span>}
         </p>
+        {a.promotedReason && (
+          <p className="t-small mt-1 text-muted">
+            {a.promotedPercent ? `Ad rate ${a.promotedPercent}%` : "Not promoted"}: {a.promotedReason}.
+          </p>
+        )}
       </div>
       {d && <SoldComparison price={d.price} check={a.priceCheck} discogs={a.discogs} grade={priceGrade(item.condition)} />}
       {a.promotionError && <p className="notice notice-warn t-small">{a.promotionError}</p>}

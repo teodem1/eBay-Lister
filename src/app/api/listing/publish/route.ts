@@ -1,6 +1,7 @@
 import { getEbayConfig, listingUrl } from "@/lib/ebay/config";
 import { publishListing } from "@/lib/ebay/publish";
 import { EbayApiError, EbaySellClient } from "@/lib/ebay/sell";
+import { adRate } from "@/lib/listing/adRate";
 import { ListingDraftSchema } from "@/lib/listing/types";
 
 export async function POST(request: Request) {
@@ -31,7 +32,8 @@ export async function POST(request: Request) {
       bestOfferMinPercent: config.bestOfferMinPercent,
     });
     // The listing is live now, so a promotion failure is reported, not thrown.
-    const percent = parsed.data.promotedPercent ?? config.promotedPercent;
+    // The phone sends the per-listing rate (price, interest, competing copies); without one, the price alone decides.
+    const percent = config.promotionOn ? (parsed.data.promotedPercent ?? adRate(parsed.data.price).percent) : 0;
     let promoted: { percent: number; campaignId: string } | null = null;
     let promotionError: string | undefined;
     if (percent >= 2) {

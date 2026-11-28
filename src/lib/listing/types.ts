@@ -51,8 +51,10 @@ export const ListingDraftSchema = z.object({
   mpn: z.string().optional(),
   /** Packed weight. eBay needs it when the shipping policy uses calculated shipping. */
   packageWeightKg: z.number().positive().max(500).optional(),
-  /** Promoted Listings ad rate for this listing; 0 = don't promote. Unset uses EBAY_PROMOTED_PERCENT. */
+  /** Promoted Listings ad rate for this listing; 0 = don't promote. Unset: `adRate` from the price. */
   promotedPercent: z.number().min(0).max(100).optional(),
+  /** The seller typed the ad rate, so the per-listing rule (`adRate`) leaves it alone. */
+  promotedPercentPicked: z.boolean().optional(),
   /** Best Offer: offers under this % of the price are declined; 0 = off. Unset uses EBAY_BEST_OFFER_MIN_PERCENT. */
   bestOfferMinPercent: z.number().min(0).max(99).optional(),
   packageDimensionsCm: z

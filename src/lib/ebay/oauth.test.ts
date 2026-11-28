@@ -45,11 +45,11 @@ describe("exchangeCode", () => {
 
 describe("config helpers", () => {
   it("parses the promoted ad rate and builds eBay.ca links", async () => {
-    const { parsePromotedPercent, listingUrl } = await import("./config");
-    expect(parsePromotedPercent("11")).toBe(11);
-    expect(parsePromotedPercent("11%")).toBe(11);
-    expect(parsePromotedPercent("1")).toBe(0);
-    expect(parsePromotedPercent(undefined)).toBe(0);
+    const { parsePromotionOn, listingUrl } = await import("./config");
+    expect(parsePromotionOn("11")).toBe(true);
+    expect(parsePromotionOn(undefined)).toBe(true);
+    expect(parsePromotionOn("0")).toBe(false);
+    expect(parsePromotionOn("off")).toBe(false);
     expect(listingUrl(prod, "123")).toBe("https://www.ebay.ca/itm/123");
     expect(listingUrl(sandbox, "123")).toBe("https://sandbox.ebay.com/itm/123");
   });

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppBar, Icon, Spinner, StepHeading } from "@/components/ui";
 import { CONDITIONS, nearestAllowedCondition } from "@/lib/ebay/conditions";
 import { TITLE_MAX } from "@/lib/listing/limits";
+import { adRate } from "@/lib/listing/adRate";
 import type { GeneratedListing, ListingDraft } from "@/lib/listing/types";
 import type { ComparableQuery } from "@/lib/ebay/types";
 import { conditionComplete, conditionSummary, conditionTitleSuffix } from "@/lib/listing/condition";
@@ -317,6 +318,7 @@ export default function ListingEditor({
     const dims = draft.packageDimensionsCm;
     const body: Partial<ListingDraft> = {
       ...draft,
+      promotedPercent: adPercent,
       imageUrls,
       // Send a box size only when all three sides are filled in.
       packageDimensionsCm: dims && dims.length > 0 && dims.width > 0 && dims.height > 0 ? dims : undefined,
@@ -375,12 +377,14 @@ export default function ListingEditor({
   );
 
   const currency = priceCheck?.sold?.currency ?? priceCheck?.current?.currency ?? "CAD";
+  // Ad rate from the price, interest and competing copies, unless the seller typed one.
+  const suggestedAd = adRate(draft?.price, priceCheck);
+  const adPercent = draft?.promotedPercentPicked ? (draft.promotedPercent ?? 0) : suggestedAd.percent;
   const dims = draft?.packageDimensionsCm;
   const optionsSummary = draft
     ? [
         draft.packageWeightKg ? `${Math.round(draft.packageWeightKg * 1000)} g` : "No weight",
         dims && dims.length && dims.width && dims.height ? `${dims.length}×${dims.width}×${dims.height} cm` : null,
-        `Promoted ${draft.promotedPercent ?? "default"}${draft.promotedPercent !== undefined ? "%" : ""}`,
         `Offers ${draft.bestOfferMinPercent === 0 ? "off" : draft.bestOfferMinPercent !== undefined ? `≥ ${draft.bestOfferMinPercent}%` : "default"}`,
       ]
         .filter(Boolean)
@@ -616,6 +620,43 @@ export default function ListingEditor({
                 </label>
               </div>
 
+              <div className="grid grid-cols-2 items-start gap-3">
+                <label className="block">
+                  <span className="label">Ad rate %</span>
+                  <input
+                    className={`${input} tabular-nums`}
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={adPercent}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setDraft((d) =>
+                        d ? { ...d, promotedPercent: Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0, promotedPercentPicked: true } : d,
+                      );
+                    }}
+                  />
+                </label>
+                <div className="t-small pt-6 text-muted">
+                  {draft.promotedPercentPicked ? (
+                    <>
+                      Your rate. Suggested {suggestedAd.percent ? `${suggestedAd.percent}%` : "no ad"}.{" "}
+                      <button
+                        type="button"
+                        className="font-medium text-brand-ink underline"
+                        onClick={() => setDraft((d) => (d ? { ...d, promotedPercent: undefined, promotedPercentPicked: undefined } : d))}
+                      >
+                        Use suggested
+                      </button>
+                    </>
+                  ) : (
+                    <>{suggestedAd.percent ? "Promoted" : "Not promoted"}: {suggestedAd.reason}.</>
+                  )}
+                </div>
+              </div>
+
               <label className="block">
                 <span className="label">Category{isGuess("categoryId") && <GuessBadge />}</span>
                 {generated.categorySuggestions.length > 0 ? (
@@ -750,20 +791,6 @@ export default function ListingEditor({
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block">
-                    <span className="label">Promoted ad rate %</span>
-                    <input
-                      className={input}
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      max="100"
-                      step="0.1"
-                      placeholder="Default"
-                      value={draft.promotedPercent ?? ""}
-                      onChange={(e) => update("promotedPercent", e.target.value === "" ? undefined : Number(e.target.value))}
-                    />
-                  </label>
-                  <label className="block">
                     <span className="label">Best Offer min %</span>
                     <input
                       className={input}
@@ -781,7 +808,7 @@ export default function ListingEditor({
                   </label>
                 </div>
                 <p className="hint -mt-2">
-                  0 turns either off. Empty uses your app default.
+                  0 turns it off. Empty uses your app default.
                   {!!draft.bestOfferMinPercent && draft.price !== undefined && (
                     <>
                       {" "}

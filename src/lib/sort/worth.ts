@@ -5,20 +5,19 @@
  * The net is an estimate of what reaches the seller from one sale on eBay.ca:
  *   price
  *   - eBay final value fee on (price + shipping charged)
- *   - Promoted Listings fee on (price + shipping charged)
+ *   - Promoted Listings fee on (price + shipping charged), at the CD's own rate (`adRate`)
  *   - eBay per-order fee
  *   - the mailer
  * The shipping the buyer pays is taken to cover the Canada Post label, so it
  * only counts through the fees charged on it.
  */
 import type { ShelfCd } from "../identify/shelf";
+import { adRate } from "../listing/adRate";
 import { bestSuggestion, type PriceCheck } from "../pricing/priceCheck";
 
 export const SORT_FEES = {
   /** eBay.ca Music (not vinyl), no Store, since March 2025. Check Seller Hub if it changes. */
   finalValuePercent: 14.95,
-  /** The seller's Promoted Listings rate on every listing. */
-  promotedPercent: 11,
   /** eBay.ca per-order fee: $0.30 up to $10, $0.40 above. */
   orderFee: (total: number) => (total <= 10 ? 0.3 : 0.4),
   /** What the buyer pays for Canada Post shipping to Canada (policy, first CD). */
@@ -33,9 +32,10 @@ export const MIN_NET_CHOICES = [3, 5, 10] as const;
 /** At most this many CDs priced per run, so one photo can't eat the month. */
 export const MAX_PRICE_PER_RUN = 12;
 
-export function netAfterFees(price: number, fees = SORT_FEES): number {
+/** `adPercent`: the listing's Promoted Listings rate; by default `adRate` from the price alone. */
+export function netAfterFees(price: number, fees = SORT_FEES, adPercent = adRate(price).percent): number {
   const total = price + fees.shippingCharged;
-  const percent = (fees.finalValuePercent + fees.promotedPercent) / 100;
+  const percent = (fees.finalValuePercent + adPercent) / 100;
   return round2(price - total * percent - fees.orderFee(total) - fees.packaging);
 }
 
@@ -122,7 +122,7 @@ export function sortPrice(check: PriceCheck | undefined, fees = SORT_FEES): Sort
   const best = bestSuggestion(check);
   if (!best) return null;
   const price = best.suggestion.itemPrice.recommended;
-  return { price, from: best.from, count: best.suggestion.usedCount, net: netAfterFees(price, fees) };
+  return { price, from: best.from, count: best.suggestion.usedCount, net: netAfterFees(price, fees, adRate(price, check).percent) };
 }
 
 export function verdict(cd: SortCd, minNet: number): SortVerdict | null {

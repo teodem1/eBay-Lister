@@ -299,7 +299,6 @@ export async function generateListing(input: ItemInput, deps: GenerateDeps): Pro
       barcode: input.barcode,
       brand: out.brand || undefined,
       mpn: out.mpn || undefined,
-      promotedPercent: deps.config.promotedPercent || undefined,
       bestOfferMinPercent: deps.config.bestOfferMinPercent || undefined,
       packageWeightKg: packageWeightKg(
         discCount(out.discCount, [input.query, title].filter(Boolean).join(" ")),
