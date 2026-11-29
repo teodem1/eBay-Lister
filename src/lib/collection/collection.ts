@@ -338,3 +338,14 @@ export function saveReviewed(items: CollectionItem[], item: CollectionItem): { i
   next[i] = merged;
   return { items: next, isNew: false };
 }
+
+/**
+ * The in-stock Collection CDs that are the live listing with this SKU: the CD's saved `sku`, else (no SKU saved)
+ * the barcode in a "BC-<barcode>-..." SKU. Used to copy a price changed on eBay (Update live listings) back here.
+ */
+export function itemsForSku(items: CollectionItem[], sku: string): CollectionItem[] {
+  const bySku = items.filter((x) => !isSold(x) && x.sku === sku);
+  if (bySku.length) return bySku;
+  const barcode = /^BC-(\d{8,14})-/.exec(sku)?.[1];
+  return barcode ? items.filter((x) => !isSold(x) && !x.sku && x.barcode === barcode) : [];
+}

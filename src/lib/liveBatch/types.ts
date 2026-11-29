@@ -69,6 +69,8 @@ export interface ApplyOutcome {
   sku: string;
   status: EntryStatus | "skipped";
   result?: Proposal["result"];
+  /** The title and price now on eBay, when this send changed them. */
+  sent?: { title?: string; price?: number };
 }
 
 export interface BatchRun {

@@ -28,7 +28,7 @@ vi.mock("@/lib/ebay/refreshListings", async (orig) => ({
   listLiveListings: (...a: unknown[]) => listLiveListings(...a),
   readListing: (...a: unknown[]) => readListing(...a),
 }));
-vi.mock("@/lib/liveBatch/ask", () => ({ askAboutProposal: (...a: unknown[]) => askAboutProposal(...a) }));
+vi.mock("@/lib/liveBatch/ask", () => ({ ASK_MAX_PHOTOS: 3, askAboutProposal: (...a: unknown[]) => askAboutProposal(...a) }));
 vi.mock("@/lib/liveBatch/apply", () => ({ applyProposal: (...a: unknown[]) => applyProposal(...a) }));
 vi.mock("@/app/api/listing/refresh/shared", () => ({
   sellClient: () => ({ client: {}, config: { bestOfferMinPercent: 70, currency: "CAD" } }),
@@ -385,6 +385,19 @@ describe("POST /api/batch/apply and dismiss", () => {
     expect((await postAsk(req("/api/batch/ask", json({ sku: "S0", note: "LED" })))).status).toBe(404);
     expect((await postAsk(req("/api/batch/ask", json({ sku: "S0", note: "" })))).status).toBe(400);
     expect(askAboutProposal).not.toHaveBeenCalled();
+  });
+
+  it("asks with a photo and no note, and passes the photo on", async () => {
+    const r = ((await (await run()).json()) as { run: BatchRun }).run;
+    const [a] = r.skus;
+    await postProposals(req("/api/batch/proposals", json({ runId: r.id, proposals: [proposal(a, r.id)] })));
+    readListing.mockResolvedValue({ sku: a, title: "T", price: 10, query: "Genesis", aspects: {}, descriptionHtml: "", imageUrls: [] });
+    askAboutProposal.mockResolvedValue({ note: "", answer: "ok", matching: [], basis: "estimate", target: null, price: 11, previousPrice: 11, title: null, at: "2026-11-28T00:00:00.000Z" });
+    const photo = { mediaType: "image/jpeg", data: "AAAA" };
+    expect((await postAsk(req("/api/batch/ask", json({ sku: a, photos: [photo] })))).status).toBe(200);
+    expect(askAboutProposal.mock.calls[0][5]).toEqual([photo]);
+    const four = json({ sku: a, note: "n", photos: [photo, photo, photo, photo] });
+    expect((await postAsk(req("/api/batch/ask", four))).status).toBe(400);
   });
 
   it("shows a listing's stored same-grade sales, with no lookup", async () => {

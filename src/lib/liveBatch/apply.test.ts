@@ -117,6 +117,7 @@ describe("applyProposal", () => {
     const out = await applyProposal(client, proposal(), false, opts);
     expect(out.status).toBe("applied");
     expect(out.result).toMatchObject({ text: "updated", price: "updated" });
+    expect(out.sent).toEqual({ title: proposal().title, price: proposal().price }); // copied to Collection on the phone
     const [, sentItem] = client.putInventoryItemRaw.mock.calls[0];
     expect(sentItem.product.title).toBe(NEW_TITLE);
     expect(sentItem.product.aspects["Record Label"]).toEqual(["Atlantic"]);

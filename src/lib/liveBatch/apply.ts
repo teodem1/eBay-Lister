@@ -89,7 +89,12 @@ const samePrice = (a: number | null | undefined, b: number | null | undefined) =
   a == null || b == null ? a == null && b == null : Math.abs(a - b) < 0.005;
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-type Outcome = { status: EntryStatus; result: { text: string; price: string; reason: string } };
+type Outcome = {
+  status: EntryStatus;
+  result: { text: string; price: string; reason: string };
+  /** What is now on eBay when it changed (so the phone can copy it to Collection and Review). */
+  sent?: { title?: string; price?: number };
+};
 
 export async function applyProposal(
   client: EbaySellClient,
@@ -153,5 +158,9 @@ export async function applyProposal(
   }
   // A price that did not go through is a failure even when the text did: the listing comes back in the queue.
   const status: EntryStatus = price === "failed" ? "failed" : "applied";
-  return { status, result: { text, price, reason: reasons.join(" ") } };
+  const sent = {
+    ...(text === "updated" && { title: p.title }),
+    ...(price === "updated" && target !== null && { price: target }),
+  };
+  return { status, result: { text, price, reason: reasons.join(" ") }, ...(Object.keys(sent).length && { sent }) };
 }

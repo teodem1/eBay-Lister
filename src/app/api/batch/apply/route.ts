@@ -57,7 +57,7 @@ export async function POST(request: Request) {
       const done: Proposal = { ...claimed, sendingAt: undefined, status: outcome.status, result: outcome.result, doneAt: now.toISOString() };
       await updateProposals(b, now, (all) => ({ ...all, [sku]: done }));
       await updateIndex(b, (index) => ({ ...index, [sku]: { status: outcome.status, runId: claimed.runId, updatedAt: now.toISOString() } }));
-      results.push({ sku, status: outcome.status, result: outcome.result });
+      results.push({ sku, status: outcome.status, result: outcome.result, ...(outcome.sent && { sent: outcome.sent }) });
     }
     return Response.json({ results });
   } catch (err) {

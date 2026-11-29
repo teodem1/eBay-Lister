@@ -1,5 +1,5 @@
 /**
- * POST /api/batch/ask {sku, note} (phone only): "Ask Claude" on a proposal that is open or in Review.
+ * POST /api/batch/ask {sku, note, photos?} (phone only): "Ask Claude" on a proposal that is open or in Review.
  * The seller's note and the listing's stored same-grade sales go to a small model (app's Claude API key);
  * the answer is saved on the proposal and its price re-proposed (old price kept in the answer). No sold lookup,
  * nothing sent to eBay: the seller still sends it.
@@ -8,21 +8,29 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { readListing } from "@/lib/ebay/refreshListings";
 import { claudeErrorMessage, claudeErrorStatus } from "@/lib/claude/errors";
-import { askAboutProposal } from "@/lib/liveBatch/ask";
+import { ASK_MAX_PHOTOS, askAboutProposal } from "@/lib/liveBatch/ask";
 import { listingSales } from "@/lib/liveBatch/sales";
 import { readProposals, updateProposals } from "@/lib/liveBatch/store";
 import { isPending } from "@/lib/liveBatch/types";
 import { sellClient } from "@/app/api/listing/refresh/shared";
 import { batchStore, refuseKeyHeader, storageError } from "../shared";
 
-const Body = z.object({ sku: z.string().min(1).max(100), note: z.string().trim().min(1).max(600) });
+// About 3 MB of base64 per photo: the phone sends them at most 1568 px, well under, and Vercel takes 4.5 MB a request.
+const Photo = z.object({ mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]), data: z.string().min(1).max(3_000_000) });
+const Body = z
+  .object({
+    sku: z.string().min(1).max(100),
+    note: z.string().trim().max(600).default(""),
+    photos: z.array(Photo).max(ASK_MAX_PHOTOS).default([]),
+  })
+  .refine((b) => b.note.length > 0 || b.photos.length > 0);
 
 export async function POST(request: Request) {
   const refused = refuseKeyHeader(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Write what you know about your copy (up to 600 characters)." }, { status: 400 });
-  const { sku, note } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Write what you know about your copy (up to 600 characters) or add a photo (up to 3)." }, { status: 400 });
+  const { sku, note, photos } = parsed.data;
   const b = batchStore();
   if (b instanceof Response) return b;
   const ebay = sellClient();
@@ -44,7 +52,7 @@ export async function POST(request: Request) {
 
   let asked;
   try {
-    asked = await askAboutProposal(live, p, note, sales);
+    asked = await askAboutProposal(live, p, note, sales, undefined, photos);
   } catch (err) {
     const message = claudeErrorMessage(err);
     if (message) return Response.json({ error: message }, { status: err instanceof Anthropic.APIError ? claudeErrorStatus(err) : 502 });

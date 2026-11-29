@@ -10,6 +10,7 @@ import {
   saveReviewed,
   itemFromListing,
   isSold,
+  itemsForSku,
   markSold,
   NOT_SOLD,
   soldTotal,
@@ -300,5 +301,16 @@ describe("saleRecord", () => {
     const cd = { id: "1", title: "Wind & Wuthering", artist: "Genesis", categories: [], addedAt: "", updatedAt: "" };
     expect(saleRecord(cd, "2026-11-27", undefined)).toBeNull();
     expect(saleRecord(cd, "2026-11-27", 0)).toBeNull();
+  });
+});
+
+describe("itemsForSku", () => {
+  it("finds the CD by its saved SKU, else by the barcode in the SKU, never a sold one", () => {
+    const a = item({ id: "a", sku: "BC-0123456789012-1", barcode: "0123456789012" });
+    const b = item({ id: "b", barcode: "0777777777777" });
+    const sold = item({ id: "c", barcode: "0777777777777", soldAt: "2026-11-01" });
+    expect(itemsForSku([a, b, sold], "BC-0123456789012-1").map((x) => x.id)).toEqual(["a"]);
+    expect(itemsForSku([a, b, sold], "BC-0777777777777-9").map((x) => x.id)).toEqual(["b"]);
+    expect(itemsForSku([a, b], "OTHER-1")).toEqual([]);
   });
 });
