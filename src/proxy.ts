@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   ACCESS_COOKIE,
+  CRON_PREFIX,
+  hasCronAccess,
   hasAccess,
   hasHeaderAccess,
   isHeaderRoute,
@@ -24,6 +26,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.json({ error: "Claude sessions use the key header, never the phone's sign-in." }, { status: 401 });
   }
   if (isPublicPath(pathname)) return NextResponse.next();
+  // Scheduled checks carry CRON_SECRET; the route checks it again.
+  if (normalCron(pathname) && (await hasCronAccess(process.env.CRON_SECRET, request.headers.get("authorization")))) {
+    return NextResponse.next();
+  }
   if (await hasAccess(process.env.APP_ACCESS_KEY, request.cookies.get(ACCESS_COOKIE)?.value)) return NextResponse.next();
   if (pathname.startsWith("/api/")) {
     const method = request.method;
@@ -39,6 +45,10 @@ export async function proxy(request: NextRequest) {
   url.pathname = "/unlock";
   url.search = `?next=${encodeURIComponent(pathname + search)}`;
   return NextResponse.redirect(url);
+}
+
+function normalCron(pathname: string): boolean {
+  return pathname.toLowerCase().startsWith(CRON_PREFIX);
 }
 
 export const config = {

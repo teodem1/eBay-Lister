@@ -84,6 +84,33 @@ export interface CategorySuggestion {
 const INVENTORY_SCOPE = "https://api.ebay.com/oauth/api_scope/sell.inventory";
 const MARKETING_SCOPE = "https://api.ebay.com/oauth/api_scope/sell.marketing";
 const APP_SCOPE = "https://api.ebay.com/oauth/api_scope";
+const FULFILLMENT_SCOPE = "https://api.ebay.com/oauth/api_scope/sell.fulfillment";
+
+/** Trading API site ids (X-EBAY-API-SITEID) by marketplace. */
+const TRADING_SITE_IDS: Record<string, string> = {
+  EBAY_US: "0",
+  EBAY_CA: "2",
+  EBAY_GB: "3",
+  EBAY_BE: "23",
+  EBAY_FR: "71",
+  EBAY_DE: "77",
+  EBAY_IT: "101",
+  EBAY_ES: "186",
+};
+
+/** The parts of a Fulfillment API order the buyer messages use. */
+export interface EbayOrder {
+  orderId: string;
+  creationDate: string;
+  orderFulfillmentStatus: string;
+  orderPaymentStatus: string;
+  buyer: { username: string };
+  cancelStatus?: { cancelState?: string };
+  lineItems: { legacyItemId: string; title: string; quantity: number; sku?: string }[];
+}
+
+const xmlEscape = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 /** The Media API lives on apim.ebay.com (apim.sandbox.ebay.com in the sandbox). */
 export function mediaBase(apiBase: string): string {
@@ -163,6 +190,67 @@ export class EbaySellClient {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  }
+
+  // ---------- Orders and buyer messages ----------
+
+  /**
+   * Orders created since `createdSince` (ISO) that are not shipped yet, newest first (Fulfillment API,
+   * needs the sell.fulfillment scope on the refresh token).
+   */
+  async getUnshippedOrders(createdSince: string): Promise<EbayOrder[]> {
+    const token = await this.getUserToken(FULFILLMENT_SCOPE);
+    const filter = `creationdate:[${createdSince}..],orderfulfillmentstatus:{NOT_STARTED|IN_PROGRESS}`;
+    const orders: EbayOrder[] = [];
+    for (let offset = 0; offset < 1000; ) {
+      const params = new URLSearchParams({ filter, limit: "50", offset: String(offset) });
+      const res = await this.fetchImpl(`${this.config.apiBase}/sell/fulfillment/v1/order?${params}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      });
+      const data = await readBody(res);
+      if (!res.ok) throw new EbayApiError("get orders", res.status, data);
+      const page = data as { orders?: EbayOrder[]; total?: number };
+      orders.push(...(page.orders ?? []));
+      offset += 50;
+      if (!page.orders?.length || offset >= (page.total ?? 0)) break;
+    }
+    return orders;
+  }
+
+  /**
+   * Sends an eBay message to the buyer of an item (Trading API AddMemberMessageAAQToPartner), which lands in
+   * the buyer's eBay Messages and email. Allowed only between partners of an order, which a buyer is.
+   */
+  async messageBuyer(input: { itemId: string; buyer: string; subject: string; body: string }): Promise<void> {
+    const token = await this.getUserToken(APP_SCOPE);
+    const xml =
+      `<?xml version="1.0" encoding="utf-8"?>` +
+      `<AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents">` +
+      `<ItemID>${xmlEscape(input.itemId)}</ItemID>` +
+      `<MemberMessage>` +
+      `<Subject>${xmlEscape(input.subject)}</Subject>` +
+      `<Body>${xmlEscape(input.body)}</Body>` +
+      `<QuestionType>MultipleItemShipping</QuestionType>` +
+      `<RecipientID>${xmlEscape(input.buyer)}</RecipientID>` +
+      `</MemberMessage>` +
+      `</AddMemberMessageAAQToPartnerRequest>`;
+    const res = await this.fetchImpl(`${this.config.apiBase}/ws/api.dll`, {
+      method: "POST",
+      headers: {
+        "X-EBAY-API-CALL-NAME": "AddMemberMessageAAQToPartner",
+        "X-EBAY-API-COMPATIBILITY-LEVEL": "1193",
+        "X-EBAY-API-SITEID": TRADING_SITE_IDS[this.config.marketplaceId] ?? "0",
+        "X-EBAY-API-IAF-TOKEN": token,
+        "Content-Type": "text/xml",
+      },
+      body: xml,
+    });
+    const text = await res.text();
+    const ack = /<Ack>(\w+)<\/Ack>/.exec(text)?.[1];
+    if (!res.ok || (ack !== "Success" && ack !== "Warning")) {
+      const errors = [...text.matchAll(/<LongMessage>([\s\S]*?)<\/LongMessage>/g)].map((m) => m[1]);
+      throw new EbayApiError("message buyer", res.status, errors.length ? errors.join("; ") : text.slice(0, 300));
+    }
   }
 
   // ---------- Photos (Media API) ----------

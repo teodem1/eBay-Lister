@@ -161,6 +161,15 @@ Screens (phone first):
   can accept the pending price. Ask Claude keeps the batch's first price as `previousPrice` across asks and, when it re-prices,
   drops the pending price and the old Best Offer note. New proposals always store `target` (null when unknown), so the one-time
   Best Offer step in `GET /api/batch` only touches proposals from before that rule.
+- `/buyer-messages` — `src/app/buyer-messages/BuyerMessagesScreen.tsx` (linked from Review): when a buyer pays for an
+  order of exactly one CD, the seller's eBay message (on/off, subject and text editable, saved in Blob `messages/`)
+  offers free shipping on more CDs in the same box and invites offers. `checkBuyerMessages` (`src/lib/buyerMessages/`)
+  reads unshipped orders (Fulfillment API, needs the `sell.fulfillment` scope) made since it was turned on and in the
+  last 48 h, skips unpaid, cancelled, multi-CD, buyers with other open orders or messaged in 30 days, holds each order
+  in `messages/sent.json` before sending (`messageBuyer`, Trading AddMemberMessageAAQToPartner) so no order is messaged
+  twice, retries a failure up to 3 tries. Runs from "Check now" (phone only), Vercel Cron daily (`vercel.json`) and
+  `.github/workflows/buyer-messages.yml` every 30 min in the day, both via `/api/cron/buyer-messages` with
+  `Authorization: Bearer <CRON_SECRET>` (let through by `src/proxy.ts`, `hasCronAccess`).
 - `/collection` — `src/app/collection/CollectionScreen.tsx`: a CD is saved here from the listing
   screen (`src/app/listing/SaveToCollection.tsx`: "Add to Collection", or automatically on publish),
   using the reviewed item specifics and price plus the cover the scan found (handed over in

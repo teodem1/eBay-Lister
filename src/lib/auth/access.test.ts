@@ -49,3 +49,14 @@ describe("app access key", () => {
     expect(safeNext(null)).toBe("/");
   });
 });
+
+describe("hasCronAccess", () => {
+  it("opens only with the exact bearer secret, never while it is unset", async () => {
+    const { hasCronAccess } = await import("./access");
+    expect(await hasCronAccess("s3cret", "Bearer s3cret")).toBe(true);
+    expect(await hasCronAccess("s3cret", "Bearer nope")).toBe(false);
+    expect(await hasCronAccess("s3cret", "s3cret")).toBe(false);
+    expect(await hasCronAccess(undefined, "Bearer ")).toBe(false);
+    expect(await hasCronAccess("", null)).toBe(false);
+  });
+});
