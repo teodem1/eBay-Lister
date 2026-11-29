@@ -61,7 +61,7 @@ describe("generateListing", () => {
     expect(req.model).toBe("claude-sonnet-5-5");
     expect(req.messages[0].content).toContain("Marque (required)");
     expect(req.messages[0].content).toContain("en-CA");
-    expect(JSON.stringify(req.system)).toContain("combines shipping into one package");
+    expect(JSON.stringify(req.system)).toContain("combined-shipping line at the very top");
     // The listing rules are cached so a batch pays full price for them once.
     expect(req.system[0].cache_control).toEqual({ type: "ephemeral" });
   });

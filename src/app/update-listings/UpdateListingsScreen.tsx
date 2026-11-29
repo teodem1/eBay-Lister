@@ -8,6 +8,7 @@ import type { BatchRun, Proposal } from "@/lib/listing/types";
 import { priceChange, proposalRows, request as call, runLabel, toSend } from "./batchView";
 import WhyDetails from "./WhyDetails";
 import AdRatesSection from "./AdRatesSection";
+import ShippingNoteSection from "./ShippingNoteSection";
 
 /**
  * Update live listings: starts a batch in a Claude Code cloud session (the optimise-listing
@@ -212,6 +213,7 @@ export default function UpdateListingsScreen() {
         )}
 
         <AdRatesSection />
+        <ShippingNoteSection />
 
         {!state && !error && <p className="t-small text-muted">Loading…</p>}
 

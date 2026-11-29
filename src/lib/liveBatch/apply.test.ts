@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LiveDetail } from "../ebay/refreshListings";
 import { applyProposal, checkProposal } from "./apply";
+import { COMBINED_SHIPPING_HTML } from "../listing/shippingNote";
 import type { Proposal } from "./types";
 
 const OLD_TITLE = "Genesis Wind & Wuthering RARE CD (Disc: Near Mint / Inlay: Very Good)";
@@ -122,7 +123,7 @@ describe("applyProposal", () => {
     expect(sentItem.product.aspects.Artist).toEqual(["Genesis"]);
     const offers = client.putOfferRaw.mock.calls.map(([o]: any[]) => o.pricingSummary.price.value);
     expect(offers).toEqual(["17.50", "21.00"]);
-    expect(client.putOfferRaw.mock.calls[0][0].listingDescription).toBe("<p>old</p><p>Made in Canada.</p>");
+    expect(client.putOfferRaw.mock.calls[0][0].listingDescription).toBe(`${COMBINED_SHIPPING_HTML}\n<p>old</p><p>Made in Canada.</p>`);
   });
 
   it("skips a listing changed since the proposal as stale, sending nothing", async () => {

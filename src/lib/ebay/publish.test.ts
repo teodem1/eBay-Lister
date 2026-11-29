@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getEbayConfig } from "./config";
-import { aspectsToEbay, barcodeIdentifiers, publishListing, reviseListing, withBrandAndMpn } from "./publish";
+import { aspectsToEbay, barcodeIdentifiers, descriptionFor, publishListing, reviseListing, withBrandAndMpn } from "./publish";
 import { EbayApiError, EbaySellClient, nearestAllowedCondition, type FetchLike } from "./sell";
 import type { ListingDraft } from "../listing/types";
+import { COMBINED_SHIPPING_HTML } from "../listing/shippingNote";
 
 const config = getEbayConfig({
   EBAY_CLIENT_ID: "id",
@@ -380,5 +381,14 @@ describe("reviseListing", () => {
       "GET /sell/inventory/v1/offer": () => [404, {}],
     });
     await expect(reviseListing(new EbaySellClient(config, fetchImpl), draft)).rejects.toThrow(/nothing to revise/);
+  });
+});
+
+describe("descriptionFor", () => {
+  it("opens a CD's description with the combined-shipping line, once, and leaves other items alone", () => {
+    const cd = { title: "Genesis Wind & Wuthering CD", categoryName: "Music > CDs", descriptionHtml: "<p>Genesis</p>" };
+    expect(descriptionFor(cd)).toBe(`${COMBINED_SHIPPING_HTML}\n<p>Genesis</p>`);
+    expect(descriptionFor({ ...cd, descriptionHtml: descriptionFor(cd) })).toBe(descriptionFor(cd));
+    expect(descriptionFor({ title: "Nintendo Switch console", categoryName: "Video Games", descriptionHtml: "<p>x</p>" })).toBe("<p>x</p>");
   });
 });

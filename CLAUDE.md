@@ -238,7 +238,11 @@ Server code:
   (Update live listings, Collection edits) keeps that listing's own Best Offer decline/accept share via
   `rescaleBestOfferTerms` in `sell.ts` (the env % only when it had no decline).
   Package weight defaults to 115 g for a CD, +16 g per extra disc in the same case, +115 g per extra disc in a double jewel case (so 230 g) (`packageWeightKg`, `discCount`, `hasDoubleJewelCase` from Claude or the item text; a bare "19 CD" is an album name, only "2CD", "2 CDs", "3 discs", "2 CD set" count; edited in grams) and 12 × 15 × 2.5 cm (`DEFAULT_PACKAGE_CM`, a CD mailer).
-  The description says the seller ships only to Canada and the US. On the review step it is the first card (right after the price step's listings) and is edited as plain text
+  The description says the seller ships only to Canada and the US. Every CD description opens with the seller's
+  combined-shipping line (`withCombinedShippingNote` in `src/lib/listing/shippingNote.ts`), added by code at generate,
+  publish, revise and `applyRefresh` (so Update live listings proposals too), never by Claude; the "Combined shipping
+  line" card on Update live listings (`ShippingNoteSection.tsx`, phone-only `POST /api/listing/shipping-note`,
+  `addShippingNotePage`) adds it to every live listing page by page, description only. On the review step it is the first card (right after the price step's listings) and is edited as plain text
   (`DescriptionEditor.tsx`, `src/lib/listing/descriptionText.ts`: "## " heading, "- " bullet, **bold**) with a Preview tab.
   Publish leaves Brand and MPN empty for CDs/music (`isMusicDraft`, `withoutBrandAndMpn`); other items get them filled
   (`withBrandAndMpn`). On eBay error 25002 (BrandMPN) it re-sends the item the other way once and publishes again.
