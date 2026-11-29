@@ -167,9 +167,10 @@ Screens (phone first):
   reads unshipped orders (Fulfillment API, needs the `sell.fulfillment` scope) made since it was turned on and in the
   last 48 h, skips unpaid, cancelled, multi-CD, buyers with other open orders or messaged in 30 days, holds each order
   in `messages/sent.json` before sending (`messageBuyer`, Trading AddMemberMessageAAQToPartner) so no order is messaged
-  twice, retries a failure up to 3 tries. Runs from "Check now" (phone only), Vercel Cron daily (`vercel.json`) and
-  `.github/workflows/buyer-messages.yml` every 30 min in the day, both via `/api/cron/buyer-messages` with
-  `Authorization: Bearer <CRON_SECRET>` (let through by `src/proxy.ts`, `hasCronAccess`).
+  twice, retries a failure up to 3 tries. Runs when a CD is newly marked sold in Collection (`SoldSection` posts
+  `/api/buyer-messages/check`), from "Check now" (both phone only), and from Vercel Cron daily (`vercel.json`,
+  `/api/cron/buyer-messages` with `Authorization: Bearer <CRON_SECRET>`, let through by `src/proxy.ts`, `hasCronAccess`).
+  No GitHub Actions schedule (it used about half the free Actions minutes).
 - `/collection` — `src/app/collection/CollectionScreen.tsx`: a CD is saved here from the listing
   screen (`src/app/listing/SaveToCollection.tsx`: "Add to Collection", or automatically on publish),
   using the reviewed item specifics and price plus the cover the scan found (handed over in

@@ -544,6 +544,8 @@ function SoldSection({ item, listedPrice }: { item: CollectionItem; listedPrice?
     const sale = markSold(date, priceNum);
     collectionStore.update(item.id, sale);
     setOpen(false);
+    // A new sale: look for one-CD orders to message now (Buyer messages; does nothing while they are off).
+    if (!sold) fetch("/api/buyer-messages/check", { method: "POST" }).catch(() => {});
     // Quietly recorded so future price proposals learn from it; a failure never bothers the seller.
     const record = saleRecord(item, date, sale.soldPrice);
     if (record) {

@@ -1,6 +1,6 @@
 /**
  * GET or POST /api/cron/buyer-messages with "Authorization: Bearer <CRON_SECRET>": the scheduled check for new
- * one-CD orders (Vercel Cron once a day, the GitHub Actions schedule every 30 minutes in the day).
+ * one-CD orders (Vercel Cron, once a day, as a backup to the check "Mark as sold" makes).
  */
 import { hasCronAccess } from "@/lib/auth/access";
 import { sellClient } from "@/app/api/listing/refresh/shared";

@@ -152,11 +152,9 @@ export default function BuyerMessagesScreen() {
                   {busy === "checking" ? "Checking…" : "Check now"}
                 </button>
               </div>
-              {!state.scheduled && (
-                <p className="notice notice-warn t-small">
-                  Automatic checks are not set up yet (CRON_SECRET). Until then, orders are only checked when you tap Check now.
-                </p>
-              )}
+              <p className="t-small px-1 text-muted">
+                New orders are checked when you mark a CD sold in Collection{state.scheduled ? ", once a day," : ""} and when you tap Check now.
+              </p>
               {state.recent.length === 0 ? (
                 <p className="card t-small p-4 text-muted">No buyer messaged yet.</p>
               ) : (
