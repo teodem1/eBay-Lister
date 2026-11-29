@@ -111,7 +111,14 @@ function ReviewProposalCard({ p, onChanged }: { p: Proposal; onChanged: () => Pr
         <span className="t-caption text-muted">
           Title ({title.length}/{TITLE_MAX})
         </span>
-        <input className="field" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
+        {/* Two lines, so the whole 80-character title shows on a phone instead of scrolling to its end. */}
+        <textarea
+          className="field resize-none"
+          rows={2}
+          value={title}
+          maxLength={TITLE_MAX}
+          onChange={(e) => setTitle(e.target.value.replace(/\s*\n\s*/g, " "))}
+        />
       </label>
       <label className="flex flex-col gap-1">
         <span className="t-caption text-muted">
