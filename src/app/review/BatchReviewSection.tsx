@@ -7,6 +7,7 @@ import { priceChange, proposalRows, request } from "@/app/update-listings/batchV
 import { TITLE_MAX } from "@/lib/listing/limits";
 import type { ApplyOutcome, Proposal } from "@/lib/listing/types";
 import { AskClaude, SalesList } from "./ProposalExtras";
+import { syncSent } from "@/app/update-listings/syncSent";
 import WhyDetails from "@/app/update-listings/WhyDetails";
 
 /**
@@ -91,6 +92,7 @@ function ReviewProposalCard({ p, onChanged }: { p: Proposal; onChanged: () => Pr
       acceptPending: pending !== null && usePending ? [p.sku] : [],
     });
     setBusy("");
+    syncSent(res.data.results);
     const r = res.data.results?.[0];
     setMessage(!res.ok ? (res.data.error ?? `Error ${res.status}`) : r?.status === "applied" ? "Updated on eBay." : (r?.result?.reason ?? "Not sent."));
     await onChanged();

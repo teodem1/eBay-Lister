@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { LiveDetail } from "../ebay/refreshListings";
 import type { Comparable } from "../ebay/types";
-import { ASK_MODEL, askAboutProposal, salesText } from "./ask";
+import { ASK_MODEL, ASK_PHOTO_MODEL, askAboutProposal, salesText } from "./ask";
 import type { Proposal } from "./types";
 
 const OLD = "Genesis Wind & Wuthering RARE CD (Disc: Near Mint / Inlay: Very Good)";
@@ -81,6 +81,21 @@ describe("askAboutProposal", () => {
     expect(out.answer).toBe("LED copies sold higher.");
     expect(out.matching).toEqual(["b"]); // line 2 is sale "b"; a line that does not exist is ignored
     expect([out.basis, out.previousPrice]).toEqual(["matching", 21.95]);
+  });
+
+  it("sends photos of the copy first, to the vision model, and works without a note", async () => {
+    const { client, parse } = fakeClient({ answer: "The matrix reads 7960-2-R.", matching: [], basis: "estimate", targetPrice: 20, title: null });
+    const photo = { mediaType: "image/jpeg" as const, data: "AAAA" };
+    await askAboutProposal(live, proposal, "", sales, client, [photo, photo]);
+    const req = parse.mock.calls[0][0];
+    expect(req.model).toBe(ASK_PHOTO_MODEL);
+    const content = req.messages[0].content;
+    expect(content.slice(0, 2)).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } },
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } },
+    ]);
+    expect(content[2].text).toContain("The 2 photo(s) above show the seller's copy.");
+    expect(content[2].text).toContain("(none, see the photos)");
   });
 
   it("keeps the batch's own price as the previous price on a second ask", async () => {

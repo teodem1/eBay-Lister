@@ -6,6 +6,21 @@ import ComparableSheet from "@/app/listing/ComparableSheet";
 import { formatMoney } from "@/app/listing/priceRequest";
 import { followUpNote, request } from "@/app/update-listings/batchView";
 import type { Comparable, Proposal } from "@/lib/listing/types";
+import { takeItemPhoto } from "@/lib/native/camera";
+import { resizeImage } from "@/lib/resize-image";
+
+/** Ask Claude takes up to 3 photos of the seller's copy (disc, back cover, matrix...). */
+const MAX_PHOTOS = 3;
+type AskPhoto = { url: string; mediaType: "image/jpeg"; data: string };
+
+async function toAskPhoto(file: File): Promise<AskPhoto> {
+  // 1568 px is the most Claude looks at; JPEG keeps 3 photos well under the request size limit.
+  const blob = await resizeImage(file, 1568, 0.85);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { url: URL.createObjectURL(blob), mediaType: "image/jpeg", data: btoa(binary) };
+}
 
 type Asked = NonNullable<Proposal["asked"]>;
 
@@ -99,13 +114,39 @@ export function AskClaude({
   const [replies, setReplies] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [photos, setPhotos] = useState<AskPhoto[]>([]);
+  const [shooting, setShooting] = useState(false);
   const money = (n: number | null) => (n === null ? "no change" : formatMoney(n, "CAD"));
 
+  async function addPhoto() {
+    setError("");
+    setShooting(true);
+    try {
+      const file = await takeItemPhoto();
+      if (file) {
+        const photo = await toAskPhoto(file);
+        setPhotos((cur) => [...cur, photo].slice(0, MAX_PHOTOS));
+      }
+    } catch (err) {
+      setError(`The photo could not be taken: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    setShooting(false);
+  }
+
+  function removePhoto(url: string) {
+    URL.revokeObjectURL(url);
+    setPhotos((cur) => cur.filter((p) => p.url !== url));
+  }
+
   async function ask(text = note) {
-    if (!text.trim()) return setError("Write what you know about your copy first.");
+    if (!text.trim() && !photos.length) return setError("Write what you know about your copy or add a photo first.");
     setBusy(true);
     setError("");
-    const res = await request<{ asked?: Asked; error?: string }>("/api/batch/ask", { sku, note: text.trim() });
+    const res = await request<{ asked?: Asked; error?: string }>("/api/batch/ask", {
+      sku,
+      note: text.trim(),
+      photos: photos.map(({ mediaType, data }) => ({ mediaType, data })),
+    });
     setBusy(false);
     if (res.ok && res.data.asked) {
       setReplies({});
@@ -126,9 +167,35 @@ export function AskClaude({
         <span className="t-caption text-muted">Ask Claude: add details about your copy (extras, pressing, defects)</span>
         <textarea className="field min-h-16" maxLength={600} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Working LED spine, booklet included" />
       </label>
-      <button type="button" className="btn btn-secondary self-start" disabled={busy} onClick={() => ask()}>
-        {busy ? <Spinner /> : <Icon name="search" size={18} />} Ask Claude
-      </button>
+      {photos.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {photos.map((ph, i) => (
+            <div key={ph.url} className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={ph.url} alt={`Photo ${i + 1} of your copy`} className="h-20 w-20 rounded-lg border border-line object-cover" />
+              <button
+                type="button"
+                className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface"
+                aria-label={`Remove photo ${i + 1}`}
+                onClick={() => removePhoto(ph.url)}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => ask()}>
+          {busy ? <Spinner /> : <Icon name="search" size={18} />} Ask Claude
+        </button>
+        {photos.length < MAX_PHOTOS && (
+          <button type="button" className="btn btn-secondary" disabled={busy || shooting} onClick={addPhoto}>
+            {shooting ? <Spinner /> : <Icon name="camera" size={18} />} {photos.length ? "Another photo" : "Add photo"}
+          </button>
+        )}
+      </div>
+      <p className="t-caption text-muted">Photos of the disc, back cover or matrix help Claude find your pressing.</p>
       {error && <p className="notice notice-warn t-small">{error}</p>}
       {asked && (
         <div className="flex flex-col gap-1">

@@ -143,7 +143,8 @@ Screens (phone first):
   `ROUTINE_FIRE_TOKEN`). The cloud session runs the skill's job H and posts proposals (`/api/batch/proposals`,
   `/api/batch/runs/[id]`); the screen polls `/api/batch` every 20 s, shows proposals (old/new title, specifics, price,
   engagement, flags) and sends the ticked ones through `/api/batch/apply` (`applyProposal` in `src/lib/liveBatch/apply.ts`:
-  re-read, skip if changed, text then price alone). `/api/batch/run`, `/apply` and `/dismiss` are phone only (not in
+  re-read, skip if changed, text then price alone). The results carry what changed on eBay (`sent`), which the phone copies to the
+  Collection CD's price (`itemsForSku`: saved SKU, else the barcode in `BC-<barcode>-`) and the Auto draft (`syncSent`). `/api/batch/run`, `/apply` and `/dismiss` are phone only (not in
   `HEADER_ROUTES` in `src/lib/auth/access.ts`, so the key header never opens them; nor `/api/learning/outcome`). Records in Blob under `batch/` (`src/lib/liveBatch/store.ts`);
   every change goes through `updateIndex` / `updateProposals` / `saveRun` (conditional write on the file's ETag, redone on a
   conflict), so two runs and the phone never overwrite each other. A text saved with a failed price counts as failed (re-queued).
@@ -155,7 +156,9 @@ Screens (phone first):
   `claude-haiku-5-5` on the app's API key) re-weighs the seller's note against those sales and marks the matching ones;
   it always re-proposes the price from what the seller adds (`basis` matching or estimate, old price kept) and may
   suggest a title, which only fills the field ("Use this title"). When facts would change the price it asks up to 3
-  questions, each with an answer box; "Answer and ask again" adds the answers to the note (`followUpNote`). Review, edit
+  questions, each with an answer box; "Answer and ask again" adds the answers to the note (`followUpNote`). Up to 3 photos of the
+  seller's copy (disc, back cover, matrix; `takeItemPhoto`, 1568px JPEG as base64) go with the ask, which then runs on
+  `claude-sonnet-5-5` (`ASK_PHOTO_MODEL`) to read them; a photo alone (no note) is enough. Review, edit
   and ask are phone only too. Dismiss works on open and Review proposals. A pending price and short-name sales show as warnings
   outside "Why?" (`warnings` in `batchView.ts`); the over-50% badge is worked out from the price shown, edited or not, and Review
   can accept the pending price. Ask Claude keeps the batch's first price as `previousPrice` across asks and, when it re-prices,
