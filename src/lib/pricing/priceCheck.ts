@@ -1,6 +1,7 @@
 /** A price check: sold and current prices for one CD, as the phone keeps it. */
 import type { Comparable } from "../ebay/types";
 import type { Condition } from "../ebay/conditions";
+import type { EngagementLevel } from "../liveBatch/types";
 import type { PriceSuggestion } from "./suggestPrice";
 
 export interface PriceCheck {
@@ -25,6 +26,12 @@ export interface PriceCheck {
    * narrows it on the phone, with no new lookup.
    */
   condition?: Condition;
+  /**
+   * Interest in the CD when it was checked: CD sales in any grade against CDs listed now in any grade (the measure
+   * learning and the Ad rates screen use), so a check narrowed to the seller's grade still rates the same way.
+   * Missing on checks saved before it existed.
+   */
+  interest?: { level: EngagementLevel; listed: number };
 }
 
 /**

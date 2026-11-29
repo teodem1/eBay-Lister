@@ -34,6 +34,20 @@ describe("adRate", () => {
     expect(adRate(40, { soldItems: slowSale, currentItems: items(20) }).percent).toBe(11);
   });
 
+  it("uses the check's own interest (any grade, as of the check) over its graded copies", () => {
+    // Graded copies alone would read low interest, crowded; the check says high interest, 1 copy: 9 - 2 - 1
+    const check = { soldItems: [], currentItems: items(20), interest: { level: "high" as const, listed: 1 } };
+    expect(adRate(25, check).percent).toBe(6);
+  });
+
+  it("counts the sales pace up to when the sales were saved, not today", () => {
+    // 10 sales over 90 days, saved 200 days ago: paced to the save it is high interest.
+    const old = (n: number) => new Date(Date.now() - (200 + n) * 86_400_000).toISOString();
+    const sold = Array.from({ length: 10 }, (_, i) => ({ soldDate: old(i * 10) }) as Comparable);
+    expect(adRate(25, { soldItems: sold, currentItems: items(6), savedAt: old(0) }).reason).toContain("high interest");
+    expect(adRate(25, { soldItems: sold, currentItems: items(6) }).reason).not.toContain("high interest");
+  });
+
   it("adds less for low interest on a cheap CD", () => {
     // 9 - 2 + 1 = 8
     expect(adRate(12, { soldItems: [], currentItems: items(8) }).percent).toBe(8);

@@ -642,7 +642,7 @@ export default function ListingEditor({
                 <div className="t-small pt-6 text-muted">
                   {draft.promotedPercentPicked ? (
                     <>
-                      Your rate. Suggested {suggestedAd.percent ? `${suggestedAd.percent}%` : "no ad"}.{" "}
+                      {adPercent < 2 ? "Under 2%: not promoted." : "Your rate."} Suggested {suggestedAd.percent ? `${suggestedAd.percent}%` : "no ad"}.{" "}
                       <button
                         type="button"
                         className="font-medium text-brand-ink underline"

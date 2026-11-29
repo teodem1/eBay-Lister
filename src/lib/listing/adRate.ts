@@ -43,8 +43,21 @@ export interface AdRate {
   reason: string;
 }
 
+/**
+ * What interest is read from: the check's own `interest` when it has one (worked out by the price check from CD sales
+ * and listings in any grade, at the time of the check), else its sales and listings, with the sales pace counted up to
+ * `savedAt` (when they were looked up; now when unknown). The same measure the Ad rates screen and learning use.
+ */
+export type InterestSource = Pick<PriceCheck, "soldItems" | "currentItems"> & Pick<Partial<PriceCheck>, "interest"> & { savedAt?: string | null };
+
+function interestOf(check: InterestSource): { level: EngagementLevel; listed: number } {
+  if (check.interest) return check.interest;
+  const listed = check.currentItems?.length ?? 0;
+  return { level: engagementLevel(check.soldItems ?? [], check.savedAt ?? new Date().toISOString(), listed), listed };
+}
+
 /** What the rate is worked out from. `check` is the CD's price check, when there is one. */
-export function adRate(price: number | undefined, check?: Pick<PriceCheck, "soldItems" | "currentItems"> | null): AdRate {
+export function adRate(price: number | undefined, check?: InterestSource | null): AdRate {
   if (price === undefined || !Number.isFinite(price) || price <= 0) return { percent: AD_RATE.base, reason: "usual rate" };
   const money = `$${price % 1 ? price.toFixed(2) : price}`;
   const band = AD_RATE.price.find((b) => price < b.under)!;
@@ -52,8 +65,7 @@ export function adRate(price: number | undefined, check?: Pick<PriceCheck, "sold
   const parts = [band.label ? `${money}, ${band.label}` : money];
 
   if (check) {
-    const listed = check.currentItems?.length ?? 0;
-    const level = engagementLevel(check.soldItems ?? [], new Date().toISOString(), listed);
+    const { level, listed } = interestOf(check);
     percent += level === "low" && price < AD_RATE.cheapUnder ? AD_RATE.lowInterestCheap : AD_RATE.interest[level];
     parts.push(`${level} interest`);
     if (listed <= AD_RATE.fewCopies.atMost) percent += AD_RATE.fewCopies.change;

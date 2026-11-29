@@ -4,17 +4,20 @@
  */
 import { sellClient, errorResponse } from "@/app/api/listing/refresh/shared";
 import { blobBackend } from "@/lib/comps/store";
-import { currentAds, planAdRates } from "@/lib/ebay/adRates";
-import { competingCopies } from "../shared";
+import { planAdRates } from "@/lib/ebay/adRates";
+import { campaignAds, competingCopies, promotionOff } from "../shared";
 
 export const maxDuration = 300;
 
 export async function GET(request: Request) {
   const ebay = sellClient();
   if (ebay instanceof Response) return ebay;
+  const off = promotionOff(ebay.config.promotionOn);
+  if (off) return off;
   const offset = Math.max(0, Number(new URL(request.url).searchParams.get("offset")) || 0);
   try {
-    const ads = await currentAds(ebay.client);
+    // The first page reads every campaign; later pages of the same check reuse it.
+    const ads = await campaignAds(ebay.client, offset === 0);
     const page = await planAdRates({ client: ebay.client, store: blobBackend(), competing: competingCopies }, ads, offset);
     return Response.json(page);
   } catch (err) {

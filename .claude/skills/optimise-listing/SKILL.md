@@ -56,6 +56,7 @@ Nothing is sent without approval. Ask which SKUs to send, and which pending pric
 
 ### A10. Apply
 Run `scripts/changes.py apply` with the same items plus `"approved": [skus]` and `"accept_pending": [skus]`. It reads each listing again and skips it if its title or price changed. Report each `text` and `price` result exactly (`updated`, `unchanged`, `skipped`, `failed`) with `reason`; a text update with a failed price is reported as both.
+The app's key header opens reads and proposals only. Sending needs the write key header (`x-elister-write-key`, the app's `APP_WRITE_KEY`, a network secret of the seller's interactive environment only). If apply is refused as locked (401), send nothing else: tell the seller to add that secret to this chat's environment, or to send the changes from the phone.
 
 ## B. One unlisted CD
 

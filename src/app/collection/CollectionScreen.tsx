@@ -589,7 +589,7 @@ function SoldSection({ item, listedPrice }: { item: CollectionItem; listedPrice?
           <input className="field" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} aria-invalid={!dateValid} />
         </label>
         <label className="block">
-          <span className="label">Sold for ({CURRENCY})</span>
+          <span className="label">Sold for ({CURRENCY}), what the buyer paid for the CD (after any Best Offer)</span>
           <input
             className="field"
             inputMode="decimal"

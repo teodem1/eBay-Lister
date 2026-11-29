@@ -7,6 +7,7 @@
 import { applyCollectionEdit } from "../ebay/listingEdits";
 import { applyRefresh, readListing, type LiveDetail } from "../ebay/refreshListings";
 import type { EbaySellClient } from "../ebay/sell";
+import { sanitizeDescription } from "../listing/generate";
 import { TITLE_MAX } from "../listing/limits";
 import type { EntryStatus, Proposal } from "./types";
 
@@ -114,7 +115,8 @@ export async function applyProposal(
       const done = await applyRefresh(client, p.sku, live.title, {
         title: p.title,
         aspects: { ...live.aspects, ...p.addAspects },
-        descriptionHtml: live.descriptionHtml + p.appendHtml,
+        // Cleaned like every other description sent (no scripts or event handlers from the session's text).
+        descriptionHtml: live.descriptionHtml + sanitizeDescription(p.appendHtml),
       });
       text = done.status === "updated" ? "updated" : "skipped";
       if (done.status === "skipped") reasons.push(`Text skipped: ${done.reason}`);

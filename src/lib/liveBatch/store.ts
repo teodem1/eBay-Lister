@@ -4,9 +4,9 @@
  * a caller stops rather than treating it as "nothing stored".
  *
  * Two runs, the phone and its polling can change the same file at once, so every change goes through
- * `update*`: read with the file's version, change, write only if the file is still that version, else redo.
+ * `update*` (`updateFile`): read with the file's version, change, write only if the file is still that version, else redo.
  */
-import { WriteConflict, type Backend } from "../comps/store";
+import { updateFile as update, type Backend } from "../comps/store";
 import { isPending, type BatchIndex, type BatchRun, type Proposal } from "./types";
 
 const INDEX = "batch/index.json";
@@ -23,34 +23,6 @@ function parse<T>(path: string, text: string, ok: (v: unknown) => boolean): T {
 }
 
 const isObject = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-const TRIES = 5;
-
-/**
- * Reads the file, applies `change` and writes the result only if nobody wrote the file in between
- * (redone up to 5 times). `change` returns undefined to leave the file as it is; it may run more than
- * once, so it must only compute. Returns what is stored afterwards.
- */
-async function update<T>(
-  b: Backend,
-  path: string,
-  read: (text: string | null) => T,
-  change: (current: T) => T | undefined,
-  serialize: (value: T) => string = (v) => JSON.stringify(v),
-): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    const got = b.readTagged ? await b.readTagged(path) : await b.read(path).then((text) => (text === null ? null : { text, etag: undefined }));
-    const current = read(got?.text ?? null);
-    const next = change(current);
-    if (next === undefined) return current;
-    try {
-      await b.write(path, serialize(next), got?.etag ? { ifMatch: got.etag } : undefined);
-      return next;
-    } catch (err) {
-      if (!(err instanceof WriteConflict) || attempt >= TRIES) throw err;
-    }
-  }
-}
-
 const parseIndex = (text: string | null): BatchIndex => (text === null ? {} : parse<BatchIndex>(INDEX, text, isObject));
 const parseProposals = (text: string | null): Record<string, Proposal> =>
   text === null ? {} : parse<Record<string, Proposal>>(PROPOSALS, text, isObject);
