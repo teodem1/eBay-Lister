@@ -7,7 +7,7 @@ Use the plain `/optimise-listing`, not an `ebay-cd-optimiser:` entry from the ac
 Nothing to install: this folder and `.claude/agents/` are part of the eBay Lister repository, so a normal Claude Code cloud session on it loads them (not a thread inside a Claude Code project). Confirmed on 2026-11-28 (plan Task 0).
 
 ## Use
-- `/optimise-listing update my live listings`: reads each listing and its stored sold results, rewrites the title, adds missing verified information and proposes a price, then shows one table per 5 listings. Nothing is sent until you say which SKUs to send.
+- `/optimise-listing update my live listings`: reads each listing and its stored sold results, rewrites the title, adds missing verified information and proposes a price, then shows one table per batch of 20. Nothing is sent until you say which SKUs to send.
 - `/optimise-listing Pink Floyd, The Dark Side of the Moon, barcode ..., disc Near mint, inlay Very good+, bought in Canada` (add photos if you have them): one unlisted CD.
 
 ## From the phone
