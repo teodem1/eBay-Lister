@@ -28,7 +28,7 @@ Simple HTML using only <h2>, <p>, <ul>, <li> and <strong>. The summary is a <p>;
 3. Specifications: mirrors the filled item specifics.
 4. Condition: the seller's grades and words only.
 5. What's included: only what the seller states.
-6. Shipping: ships only to Canada and the United States; buying more than one CD combines shipping into one package.
+6. Shipping: ships only to Canada and the United States. Write nothing about combined shipping: the app puts the line "Interested in several CDs? Shipping can be combined (following shipping company's package limitations)" at the very top of every description itself, also when a proposal is applied.
 No external links, scripts or tables.
 
 ## Open checks

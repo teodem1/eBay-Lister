@@ -14,6 +14,7 @@ import { GRADES, type Grade } from "../listing/condition";
 import type { SellerCondition } from "../listing/conditionSchema";
 import { generateListing, type GenerateDeps } from "../listing/generate";
 import { TITLE_MAX } from "../listing/limits";
+import { hasCombinedShippingNote, withCombinedShippingNote } from "../listing/shippingNote";
 import type { Edition } from "../pricing/edition";
 import { CONDITIONS, rescaleBestOfferTerms, type Condition, type EbaySellClient } from "./sell";
 
@@ -340,6 +341,8 @@ export async function applyRefresh(
   if (String(product(item).title ?? "") !== expectedTitle) {
     return { status: "skipped", sku, reason: "The listing changed since the preview. Preview it again." };
   }
+  // Every live CD opens with the seller's combined-shipping line, whatever the rewrite sent.
+  after = { ...after, descriptionHtml: withCombinedShippingNote(after.descriptionHtml) };
   await client.putInventoryItemRaw(sku, {
     ...item,
     product: { ...product(item), title: after.title, description: after.descriptionHtml, aspects: after.aspects },
@@ -365,4 +368,55 @@ export async function applyRefresh(
   }
   await client.putOfferRaw({ ...offer, listingDescription: after.descriptionHtml, ...priced });
   return { status: "updated", sku, listingId: listingIdOf(offer) };
+}
+
+export interface ShippingNoteResult {
+  sku: string;
+  listingId?: string;
+  title: string;
+  status: "updated" | "unchanged" | "failed";
+  error?: string;
+}
+
+/**
+ * Puts the combined-shipping line at the top of the description of one page of live listings
+ * (inventory items with a published offer). Only the description changes: the rest of the item
+ * and offer are read back from eBay and sent unchanged. A listing that already opens with the
+ * line is left alone, so running it again costs only reads.
+ */
+export async function addShippingNotePage(
+  client: EbaySellClient,
+  offset = 0,
+  limit = 20,
+): Promise<{ results: ShippingNoteResult[]; total: number; nextOffset?: number }> {
+  const { items, total } = await client.listInventoryItems(offset, limit);
+  const results: ShippingNoteResult[] = [];
+  for (let i = 0; i < items.length; i += 5) {
+    const done = await Promise.all(
+      items.slice(i, i + 5).map(async (item): Promise<ShippingNoteResult | null> => {
+        const sku = String(item.sku ?? "");
+        if (!sku) return null;
+        const title = String(product(item).title ?? "");
+        try {
+          const offer = published(await client.getOffersRaw(sku));
+          if (!offer) return null;
+          const listingId = listingIdOf(offer);
+          const offerHtml = String(offer.listingDescription ?? product(item).description ?? "");
+          const itemHtml = String(product(item).description ?? "");
+          if (hasCombinedShippingNote(offerHtml) && (!itemHtml || hasCombinedShippingNote(itemHtml))) {
+            return { sku, listingId, title, status: "unchanged" };
+          }
+          const html = withCombinedShippingNote(offerHtml);
+          await client.putInventoryItemRaw(sku, { ...item, product: { ...product(item), description: html } });
+          await client.putOfferRaw({ ...offer, listingDescription: html });
+          return { sku, listingId, title, status: "updated" };
+        } catch (err) {
+          return { sku, title, status: "failed", error: err instanceof Error ? err.message : String(err) };
+        }
+      }),
+    );
+    for (const r of done) if (r) results.push(r);
+  }
+  const next = offset + items.length;
+  return { results, total, nextOffset: items.length === limit && next < total ? next : undefined };
 }

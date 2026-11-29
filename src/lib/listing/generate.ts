@@ -9,6 +9,8 @@ import { EDITIONS } from "../pricing/edition";
 import { cdKeywords } from "../pricing/version";
 import { cdTitle, conditionSummary } from "./condition";
 import { TITLE_MAX, type GeneratedListing, type ItemInput } from "./types";
+import { isMusicDraft } from "../ebay/publish";
+import { withCombinedShippingNote } from "./shippingNote";
 
 // Sonnet 5.5 costs half of Opus 5.5 and follows the listing rules as well for this structured task.
 export const MODEL = "claude-sonnet-5-5";
@@ -120,7 +122,7 @@ Description (descriptionHtml): scannable, factual, for a buyer skimming on a pho
   3. <h2>Specifications</h2>: a bullet list mirroring the filled item specifics as "<strong>Name:</strong> value". Leave out empty ones.
   4. <h2>Condition</h2>: precise and honest, only the seller's words and grades (for a CD: disc, inlay/booklet, case, tested, defects).
   5. <h2>What's included</h2>: only what the seller's condition says is there (for a CD: the disc, plus the inlay/booklet and case unless the seller says they are missing). Never add things not stated (obi, stickers, original shrink wrap, extras).
-  6. <h2>Shipping</h2>: the seller ships only to Canada and the United States. Say exactly that; never mention international or worldwide shipping. Also say that buying more than one item (for a CD: "more than one CD") combines shipping into one package, so the buyer pays shipping once on the total weight.
+  6. <h2>Shipping</h2>: the seller ships only to Canada and the United States. Say exactly that; never mention international or worldwide shipping. Do not write about combined shipping: the app puts its own combined-shipping line at the very top of every CD description.
 - Do not claim things the seller did not say (accessories included, original box, warranty, tested working). Put those in "checks" instead.
 
 Checks: at most 4 short open questions for the seller, the ones that matter most to a buyer first (e.g. a pressing fact you could not confirm, a remaster or reissue question). Never ask about the language, the case grade or the case type of a standard CD. Plus for a CD with defects in the seller's notes: "Add a close-up photo of each defect (it prevents disputes)".
@@ -292,7 +294,10 @@ export async function generateListing(input: ItemInput, deps: GenerateDeps): Pro
       condition,
       conditionDescription: (seller ? sellerConditionText : out.conditionDescription) || undefined,
       aspects: out.aspects.filter((a) => a.name.trim()),
-      descriptionHtml: sanitizeDescription(out.descriptionHtml),
+      // A CD's description opens with the seller's combined-shipping line (added here, never by Claude).
+      descriptionHtml: isMusicDraft({ categoryName: categories[0]?.path, title })
+        ? withCombinedShippingNote(sanitizeDescription(out.descriptionHtml))
+        : sanitizeDescription(out.descriptionHtml),
       price: input.suggestedPrice,
       quantity: 1,
       imageUrls: [],

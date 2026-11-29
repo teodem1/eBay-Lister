@@ -3,7 +3,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { getEbayConfig } from "./config";
 import type { EbaySellClient } from "./sell";
+import { COMBINED_SHIPPING_HTML } from "../listing/shippingNote";
 import {
+  addShippingNotePage,
   applyRefresh,
   listLiveListings,
   mergeAspects,
@@ -202,6 +204,8 @@ describe("previewRefresh", () => {
   });
 });
 
+const NEW = `${COMBINED_SHIPPING_HTML}\n<p>new</p>`;
+
 describe("applyRefresh", () => {
   const after = { title: "Genesis Wind & Wuthering 1977 CD (Disc: Near Mint / Inlay: Near Mint)", aspects: { Artist: ["Genesis"] }, descriptionHtml: "<p>new</p>" };
 
@@ -215,9 +219,9 @@ describe("applyRefresh", () => {
     const putItem = vi.mocked(client.putInventoryItemRaw).mock.calls[0][1];
     expect(putItem.condition).toBe("LIKE_NEW");
     expect(putItem.conditionDescription).toBe(item.conditionDescription);
-    expect(putItem.product).toEqual({ ...item.product, title: after.title, description: "<p>new</p>", aspects: after.aspects });
+    expect(putItem.product).toEqual({ ...item.product, title: after.title, description: NEW, aspects: after.aspects });
     const putOffer = vi.mocked(client.putOfferRaw).mock.calls[0][0];
-    expect(putOffer).toEqual({ ...offer, listingDescription: "<p>new</p>" });
+    expect(putOffer).toEqual({ ...offer, listingDescription: NEW });
   });
 
   it("raises the price for a special edition, keeping Best Offer at the same share, never lowering it", async () => {
@@ -230,7 +234,7 @@ describe("applyRefresh", () => {
 
     const lower = fakeClient();
     await applyRefresh(lower, item.sku, item.product.title, after, { price: 9, currency: "CAD" });
-    expect(vi.mocked(lower.putOfferRaw).mock.calls[0][0]).toEqual({ ...offer, listingDescription: "<p>new</p>" });
+    expect(vi.mocked(lower.putOfferRaw).mock.calls[0][0]).toEqual({ ...offer, listingDescription: NEW });
   });
 
   it("skips a listing that changed since the preview or is no longer live", async () => {
@@ -240,5 +244,41 @@ describe("applyRefresh", () => {
     expect((await applyRefresh(ended, item.sku, item.product.title, after)).status).toBe("skipped");
     expect(client.putInventoryItemRaw).not.toHaveBeenCalled();
     expect(ended.putOfferRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("addShippingNotePage", () => {
+  it("puts the line at the top of live listings only, once", async () => {
+    const sold = { ...item, sku: "BC-1-SOLD" };
+    const done = { ...item, sku: "BC-2-DONE", product: { ...item.product, description: `${COMBINED_SHIPPING_HTML}\n<p>x</p>` } };
+    const client = fakeClient({
+      listInventoryItems: vi.fn().mockResolvedValue({ items: [structuredClone(item), sold, done], total: 3 }),
+      getOffersRaw: vi.fn(async (sku: string) =>
+        sku === sold.sku
+          ? [{ ...offer, status: "UNPUBLISHED" }]
+          : sku === done.sku
+            ? [{ ...offer, sku, listingDescription: `${COMBINED_SHIPPING_HTML}\n<p>x</p>` }]
+            : [structuredClone(offer)],
+      ),
+    });
+    const page = await addShippingNotePage(client, 0, 20);
+    expect(page.results.map((r) => [r.sku, r.status])).toEqual([
+      [item.sku, "updated"],
+      [done.sku, "unchanged"],
+    ]);
+    expect(page.nextOffset).toBeUndefined();
+    const html = `${COMBINED_SHIPPING_HTML}\n<p>old</p>`;
+    expect(vi.mocked(client.putInventoryItemRaw).mock.calls).toEqual([[item.sku, { ...item, product: { ...item.product, description: html } }]]);
+    expect(vi.mocked(client.putOfferRaw).mock.calls).toEqual([[{ ...offer, listingDescription: html }]]);
+  });
+
+  it("reports a failed listing and carries on", async () => {
+    const client = fakeClient({
+      listInventoryItems: vi.fn().mockResolvedValue({ items: [structuredClone(item)], total: 40 }),
+      putOfferRaw: vi.fn().mockRejectedValue(new Error("eBay said no")),
+    });
+    const page = await addShippingNotePage(client, 0, 1);
+    expect(page.results[0]).toMatchObject({ status: "failed", error: "eBay said no" });
+    expect(page.nextOffset).toBe(1);
   });
 });

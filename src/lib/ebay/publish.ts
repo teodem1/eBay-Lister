@@ -1,5 +1,6 @@
 // Publish a reviewed draft: location -> inventory item -> offer -> publish (same flow as ebay_handler.py).
 import type { ListingDraft } from "../listing/types";
+import { withCombinedShippingNote } from "../listing/shippingNote";
 import { EbayApiError, type EbaySellClient } from "./sell";
 
 export interface PublishResult {
@@ -58,6 +59,11 @@ export function isMusicDraft(draft: Pick<ListingDraft, "categoryName" | "title">
   return /\bmusic\b|\bcds?\b|\brecords\b|\bcassettes\b/i.test(`${draft.categoryName ?? ""} ${draft.title}`);
 }
 
+/** The description sent to eBay: a CD's opens with the combined-shipping line, even after a hand edit. */
+export function descriptionFor(draft: Pick<ListingDraft, "categoryName" | "title" | "descriptionHtml">): string {
+  return isMusicDraft(draft) ? withCombinedShippingNote(draft.descriptionHtml) : draft.descriptionHtml;
+}
+
 /** eBay's 25002 "Input data for tag <BrandMPN> is invalid or missing". */
 export function isBrandMpnError(err: unknown): boolean {
   return err instanceof EbayApiError && /BrandMPN/i.test(err.message);
@@ -79,7 +85,7 @@ export async function publishListing(
     return client.putInventoryItem({
       sku: draft.sku,
       title: draft.title,
-      descriptionHtml: draft.descriptionHtml,
+      descriptionHtml: descriptionFor(draft),
       condition: draft.condition,
       conditionDescription: draft.conditionDescription,
       aspects,
@@ -101,7 +107,7 @@ export async function publishListing(
       categoryId: draft.categoryId,
       price: draft.price,
       quantity: draft.quantity,
-      descriptionHtml: draft.descriptionHtml,
+      descriptionHtml: descriptionFor(draft),
       bestOfferMinPercent: draft.bestOfferMinPercent ?? defaults.bestOfferMinPercent,
     },
     locationKey,
@@ -140,7 +146,7 @@ export async function reviseListing(
     return client.putInventoryItem({
       sku: draft.sku,
       title: draft.title,
-      descriptionHtml: draft.descriptionHtml,
+      descriptionHtml: descriptionFor(draft),
       condition: draft.condition,
       conditionDescription: draft.conditionDescription,
       aspects,
@@ -159,7 +165,7 @@ export async function reviseListing(
         categoryId: draft.categoryId,
         price: draft.price,
         quantity: draft.quantity,
-        descriptionHtml: draft.descriptionHtml,
+        descriptionHtml: descriptionFor(draft),
         bestOfferMinPercent: draft.bestOfferMinPercent ?? defaults.bestOfferMinPercent,
       },
       locationKey,
