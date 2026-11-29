@@ -25,6 +25,7 @@ The app's "Update live listings" screen can start a batch with no chat: it fires
 |---|---|
 | `ELISTER_URL` | The app's https address |
 | `ELISTER_ACCESS_KEY` | Leave unset in a cloud session: a network secret sends the app's `APP_ACCESS_KEY` as the `x-elister-key` header. Only a setup without network secrets uses this variable |
+| write key (network secret) | Only in the environment of your own interactive chat: header `x-elister-write-key` = the app's `APP_WRITE_KEY`, so approved changes can be sent from the chat. Never in the batch task's environment: the access key alone opens reads and proposals, never a change on eBay |
 
 Without a working connection the skill asks for a paste or screenshot of the app's price screen. Python 3 is required for the scripts.
 

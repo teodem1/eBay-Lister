@@ -3,6 +3,7 @@
  * when any of them is for a listing that run did not reserve.
  */
 import { z } from "zod";
+import { sanitizeDescription } from "@/lib/listing/generate";
 import { updateIndex, updateProposals } from "@/lib/liveBatch/store";
 import type { Proposal } from "@/lib/liveBatch/types";
 import { batchStore, readState, storageError } from "../shared";
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
       const next = { ...all };
       for (const p of proposals) {
         // `target` always set (null when the session gave none), so the old-proposal Best Offer step never runs on it.
-        next[p.sku] = { ...p, target: p.target ?? null, runId, createdAt: now.toISOString(), status: "open" } satisfies Proposal;
+        next[p.sku] = { ...p, appendHtml: sanitizeDescription(p.appendHtml), target: p.target ?? null, runId, createdAt: now.toISOString(), status: "open" } satisfies Proposal;
       }
       return next;
     });

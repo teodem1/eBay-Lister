@@ -420,6 +420,29 @@ describe("POST /api/batch/apply and dismiss", () => {
     expect((await getSales(req("/api/batch/sales?sku=S0"))).status).toBe(404);
   });
 
+  it("skips a proposal another Send is already sending, and sends it again once that send is old", async () => {
+    const r = ((await (await run()).json()) as { run: BatchRun }).run;
+    const [a] = r.skus;
+    await postProposals(req("/api/batch/proposals", json({ runId: r.id, proposals: [proposal(a, r.id)] })));
+    const all = read<Record<string, Proposal>>("batch/proposals.json");
+    files["batch/proposals.json"] = JSON.stringify({ ...all, [a]: { ...all[a], sendingAt: new Date().toISOString() } });
+    const res = await postApply(req("/api/batch/apply", json({ skus: [a], acceptPending: [] })));
+    expect(((await res.json()) as { results: { status: string }[] }).results[0].status).toBe("skipped");
+    expect(applyProposal).not.toHaveBeenCalled();
+    files["batch/proposals.json"] = JSON.stringify({ ...all, [a]: { ...all[a], sendingAt: "2026-01-01T00:00:00.000Z" } });
+    applyProposal.mockResolvedValue({ status: "applied", result: { text: "updated", price: "updated", reason: "" } });
+    await postApply(req("/api/batch/apply", json({ skus: [a], acceptPending: [] })));
+    const after = read<Record<string, Proposal>>("batch/proposals.json")[a];
+    expect([after.status, after.sendingAt]).toEqual(["applied", undefined]);
+  });
+
+  it("cleans the added text when a session saves it", async () => {
+    const r = ((await (await run()).json()) as { run: BatchRun }).run;
+    const [a] = r.skus;
+    await postProposals(req("/api/batch/proposals", json({ runId: r.id, proposals: [{ ...proposal(a, r.id), appendHtml: '<p onclick="x()">Hi</p><script>bad()</script>' }] })));
+    expect(read<Record<string, Proposal>>("batch/proposals.json")[a].appendHtml).toBe("<p>Hi</p>");
+  });
+
   it("never applies a proposal that is not open", async () => {
     const res = await postApply(req("/api/batch/apply", json({ skus: ["S0"], acceptPending: [] })));
     expect(((await res.json()) as { results: { status: string }[] }).results[0].status).toBe("skipped");

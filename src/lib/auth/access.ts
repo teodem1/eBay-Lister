@@ -55,28 +55,60 @@ export async function hasAccess(key: string | undefined, cookie: string | undefi
 /** Request header that carries the key itself, for API calls only. */
 export const KEY_HEADER = "x-elister-key";
 
-/** API routes only the phone (cookie) may call: starting, sending, dismissing, sending to Review and editing batch
- * proposals. The key header never opens them. */
-export const PHONE_ONLY = [
-  "/api/batch/run",
-  "/api/batch/apply",
-  "/api/batch/dismiss",
-  "/api/batch/review",
-  "/api/batch/edit",
-  "/api/batch/ask",
-  "/api/learning/outcome",
-  "/api/ads/apply",
-];
+/**
+ * Second header, for the seller's own interactive Claude chat only (job A of the skill, where the seller approves each
+ * change in the chat): with APP_WRITE_KEY set, a request carrying it may also send approved listing changes to eBay.
+ * The headless batch session is never given it, so whatever it reads can't make it change a live listing.
+ */
+export const WRITE_KEY_HEADER = "x-elister-write-key";
 
-export function isPhoneOnly(pathname: string): boolean {
+/** The path as compared: decoded, lower case, no trailing slash. */
+function normalPath(pathname: string): string {
   let path = pathname;
   try {
     path = decodeURIComponent(pathname);
   } catch {
     // Malformed encoding: compare as given.
   }
-  return PHONE_ONLY.includes(path.toLowerCase().replace(/\/+$/, ""));
+  return path.toLowerCase().replace(/\/+$/, "");
 }
+
+/**
+ * What the key header opens: an allowlist of reads and proposals, never a route that changes eBay or mints the phone's
+ * cookie. Anything new stays phone only until it is added here. Each entry is "METHOD /path" ("*" for one segment).
+ */
+export const HEADER_ROUTES = [
+  "GET /api/comps",
+  "GET /api/comps/current",
+  "POST /api/comps/import",
+  "POST /api/price-suggestion",
+  // The skill's connection check: no GET handler (405) means reachable and let in.
+  "GET /api/price-suggestion",
+  "POST /api/price-reference",
+  "GET /api/learning",
+  "GET /api/listing/refresh",
+  "GET /api/listing/refresh/read",
+  "GET /api/batch",
+  "GET /api/batch/sales",
+  "POST /api/batch/proposals",
+  "GET /api/batch/runs/*",
+  "POST /api/batch/runs/*",
+];
+
+/** Routes that change eBay which the write key (and only it, besides the phone) opens: job A's approved changes. */
+export const WRITE_KEY_ROUTES = ["POST /api/listing/refresh/apply", "POST /api/listing/update-details"];
+
+function matches(routes: string[], method: string, pathname: string): boolean {
+  const path = normalPath(pathname).split("/");
+  return routes.some((r) => {
+    const [m, p] = r.split(" ");
+    const want = p.split("/");
+    return m === method.toUpperCase() && want.length === path.length && want.every((w, i) => (w === "*" ? !!path[i] : w === path[i]));
+  });
+}
+
+export const isHeaderRoute = (method: string, pathname: string) => matches(HEADER_ROUTES, method, pathname);
+export const isWriteKeyRoute = (method: string, pathname: string) => matches(WRITE_KEY_ROUTES, method, pathname);
 
 /** True only when a key is set and the header holds exactly that key (compared as hashes). */
 export async function hasHeaderAccess(key: string | undefined, header: string | null): Promise<boolean> {

@@ -73,7 +73,7 @@ export function getEbayConfig(env: Record<string, string | undefined> = process.
 
 /**
  * EBAY_PROMOTED_PERCENT is now only an off switch: "0", "off", "no" or "false" turns promotion off.
- * Anything else (unset, or an old flat rate like 11) promotes at the per-listing rate from `adRate`.
+ * Anything else (unset or empty included, or an old flat rate like 11) promotes at the per-listing rate from `adRate`.
  */
 export function parsePromotionOn(value?: string): boolean {
   const v = (value ?? "").replace("%", "").trim().toLowerCase();

@@ -143,8 +143,8 @@ Screens (phone first):
   `ROUTINE_FIRE_TOKEN`). The cloud session runs the skill's job H and posts proposals (`/api/batch/proposals`,
   `/api/batch/runs/[id]`); the screen polls `/api/batch` every 20 s, shows proposals (old/new title, specifics, price,
   engagement, flags) and sends the ticked ones through `/api/batch/apply` (`applyProposal` in `src/lib/liveBatch/apply.ts`:
-  re-read, skip if changed, text then price alone). `/api/batch/run`, `/apply` and `/dismiss` are phone only (`PHONE_ONLY`
-  in `src/lib/auth/access.ts`: the key header never opens them; so is `/api/learning/outcome`). Records in Blob under `batch/` (`src/lib/liveBatch/store.ts`);
+  re-read, skip if changed, text then price alone). `/api/batch/run`, `/apply` and `/dismiss` are phone only (not in
+  `HEADER_ROUTES` in `src/lib/auth/access.ts`, so the key header never opens them; nor `/api/learning/outcome`). Records in Blob under `batch/` (`src/lib/liveBatch/store.ts`);
   every change goes through `updateIndex` / `updateProposals` / `saveRun` (conditional write on the file's ETag, redone on a
   conflict), so two runs and the phone never overwrite each other. A text saved with a failed price counts as failed (re-queued).
   A lowered price is listed at the sales-based `target` ÷ 0.85 (`offerRoom` in `src/lib/liveBatch/offers.ts`, same rule in
@@ -207,7 +207,7 @@ Server code:
 - `src/lib/ebay/publish.ts` — publish flow: location → inventory item → offer (create or update) → publish.
   Ported from `ebay_handler.py` in teodem1/ebay-item-listings-anthropic-claude.
 - `src/lib/ebay/oauth.ts` + `src/app/api/ebay/{connect,callback}` — one-time eBay sign-in that shows the refresh token for `EBAY_REFRESH_TOKEN` (needs `EBAY_RUNAME`).
-- Promoted Listings: after publish, `/api/listing/publish` adds the listing to a cost-per-sale campaign (one per rate) at the draft's `promotedPercent` via `EbaySellClient.promoteListing` (needs the `sell.marketing` scope). The rate is per listing (`adRate` in `src/lib/listing/adRate.ts`, all bands in `AD_RATE`): always 5-11%: 9% base, −3 under $8, −2 under $15, +1 from $30; high interest −2, low +2 (+1 under $15); 0-1 competing copies −1, 15+ +1. The listing screen shows it with its reason under the price (typing a rate sets `promotedPercentPicked`; "Use suggested" undoes it), Auto sets it at publish (reason on Review), Sort a pile nets with it. `EBAY_PROMOTED_PERCENT` is now only an off switch (0/off). Live listings are re-rated from the "Ad rates" card on Update live listings (`AdRatesSection.tsx`): `GET /api/ads/rates?offset=` pages live listings with their current rate (`currentAds`: every cost-per-sale campaign's ads) and the `adRate` from the live price, stored sales (no sold-comps call) and Browse copies listed now (`planAdRates` in `src/lib/ebay/adRates.ts`; price only when no sales are stored); `POST /api/ads/apply` (phone only) changes the bid in the listing's own campaign (`updateAdRates`, bulk by listing id) or promotes a listing that is in none (`applyAdRates`).
+- Promoted Listings: after publish, `/api/listing/publish` adds the listing to a cost-per-sale campaign (one per rate) at the draft's `promotedPercent` via `EbaySellClient.promoteListing` (needs the `sell.marketing` scope). The rate is per listing (`adRate` in `src/lib/listing/adRate.ts`, all bands in `AD_RATE`): always 5-11%: 9% base, −3 under $8, −2 under $15, +1 from $30; high interest −2, low +2 (+1 under $15); 0-1 competing copies −1, 15+ +1. The listing screen shows it with its reason under the price (typing a rate sets `promotedPercentPicked`; "Use suggested" undoes it), Auto sets it at publish (reason on Review), Sort a pile nets with it. `EBAY_PROMOTED_PERCENT` is now only an off switch (0/off). Live listings are re-rated from the "Ad rates" card on Update live listings (`AdRatesSection.tsx`): `GET /api/ads/rates?offset=` pages live listings with their current rate (`currentAds`: every cost-per-sale campaign's ads) and the `adRate` from the live price, stored sales (no sold-comps call) and Browse copies listed now (`planAdRates` in `src/lib/ebay/adRates.ts`; price only when no sales are stored); `POST /api/ads/apply` (phone only, rates 5-11% only) changes the bid in the listing's own campaign (`updateAdRates`, bulk by listing id) or promotes a listing that is in none (`applyAdRates`), but only listings the seller ticks "Promote it" on. Both routes answer 409 when promotion is off. Campaigns are read once per check (`campaignAds`, 2 minutes). The price check carries `interest` (any-grade CD sales against any-grade listings, at the time of the check), which `adRate` uses, so a new listing and the Ad rates card rate the same way; the card paces stored sales to their `savedAt`. A republish already promoted at another rate gets its rate changed in that campaign.
 - `src/lib/ebay/config.ts` — env settings for both clients. Best Offer auto-declines offers under
   `EBAY_BEST_OFFER_MIN_PERCENT` (the seller uses 70) of the price.
 - sold-comps.com allowance: a 429/402 (or a 403 that says limit/quota) is `isSoldCompsLimit`; the price check then
@@ -248,7 +248,10 @@ Access: with `APP_ACCESS_KEY` set, `src/proxy.ts` (Next 16's renamed middleware)
 API calls without the `el_access` cookie get 401, pages redirect to `/unlock` (`src/app/unlock/page.tsx` →
 `/api/unlock`), which sets an httpOnly cookie holding a SHA-256 of the key for a year (`src/lib/auth/access.ts`).
 API calls (never pages) may instead send the key in the `x-elister-key` header, which the seller's Claude
-thread gets from a network secret.
+thread gets from a network secret; it opens only the read and propose routes in `HEADER_ROUTES` (an allowlist by
+method and path), never an eBay change or `/api/unlock`. The optional `APP_WRITE_KEY` (header `x-elister-write-key`,
+interactive chat only, never the batch task) also opens `WRITE_KEY_ROUTES`: job A's approved text and price changes.
+Every other route is phone only (cookie); the batch phone-only routes also refuse the key header themselves.
 Unset, the app stays open.
 
 Env: see `.env.example`. Camera access on a phone needs HTTPS (localhost is fine).

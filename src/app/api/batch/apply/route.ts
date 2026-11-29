@@ -5,8 +5,11 @@
 import { z } from "zod";
 import { errorResponse, sellClient } from "@/app/api/listing/refresh/shared";
 import { applyProposal } from "@/lib/liveBatch/apply";
-import { readProposals, updateIndex, updateProposals } from "@/lib/liveBatch/store";
-import { isPending, type ApplyOutcome } from "@/lib/liveBatch/types";
+import { updateIndex, updateProposals } from "@/lib/liveBatch/store";
+import { isPending, type ApplyOutcome, type Proposal } from "@/lib/liveBatch/types";
+
+/** A send older than this is taken as dropped (the function timed out), so the proposal can be sent again. */
+const SENDING_MS = 5 * 60_000;
 import { batchStore, storageError, refuseKeyHeader } from "../shared";
 
 const Body = z.object({ skus: z.array(z.string().min(1).max(100)).min(1).max(50), acceptPending: z.array(z.string().max(100)).max(50) });
@@ -23,26 +26,37 @@ export async function POST(request: Request) {
   const results: ApplyOutcome[] = [];
   try {
     for (const sku of parsed.data.skus) {
-      const proposals = await readProposals(b);
-      const p = proposals[sku];
-      if (!p || !isPending(p.status)) {
-        results.push({ sku, status: "skipped", result: { text: "skipped", price: "skipped", reason: "No open proposal for this listing." } });
+      // Claimed first (a conditional write), so a double tap or a retry while this one is sending skips it
+      // instead of re-reading a listing this request just changed and marking it stale.
+      const claimedAt = new Date();
+      let p: Proposal | undefined;
+      await updateProposals(b, claimedAt, (all) => {
+        const cur = all[sku];
+        const busy = cur?.sendingAt && claimedAt.getTime() - new Date(cur.sendingAt).getTime() < SENDING_MS;
+        if (!cur || !isPending(cur.status) || busy) return (p = undefined);
+        p = { ...cur, sendingAt: claimedAt.toISOString() };
+        return { ...all, [sku]: p };
+      });
+      if (!p) {
+        results.push({ sku, status: "skipped", result: { text: "skipped", price: "skipped", reason: "No open proposal for this listing (or it is being sent)." } });
         continue;
       }
+      const claimed = p;
       let outcome;
       try {
-        outcome = await applyProposal(ebay.client, p, parsed.data.acceptPending.includes(sku), {
+        outcome = await applyProposal(ebay.client, claimed, parsed.data.acceptPending.includes(sku), {
           bestOfferMinPercent: ebay.config.bestOfferMinPercent,
           currency: ebay.config.currency,
         });
       } catch (err) {
+        await updateProposals(b, new Date(), (all) => (all[sku] ? { ...all, [sku]: { ...all[sku], sendingAt: undefined } } : undefined)).catch(() => {});
         return errorResponse(err);
       }
       // Saved on the files as stored now, so proposals a session saved meanwhile are kept.
       const now = new Date();
-      const done = { ...p, status: outcome.status, result: outcome.result, doneAt: now.toISOString() };
+      const done: Proposal = { ...claimed, sendingAt: undefined, status: outcome.status, result: outcome.result, doneAt: now.toISOString() };
       await updateProposals(b, now, (all) => ({ ...all, [sku]: done }));
-      await updateIndex(b, (index) => ({ ...index, [sku]: { status: outcome.status, runId: p.runId, updatedAt: now.toISOString() } }));
+      await updateIndex(b, (index) => ({ ...index, [sku]: { status: outcome.status, runId: claimed.runId, updatedAt: now.toISOString() } }));
       results.push({ sku, status: outcome.status, result: outcome.result });
     }
     return Response.json({ results });

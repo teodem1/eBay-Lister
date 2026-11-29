@@ -59,6 +59,34 @@ export function blobBackend(env: Record<string, string | undefined> = process.en
   };
 }
 
+const TRIES = 5;
+
+/**
+ * Reads a file that several writers change (batch records, sale records), applies `change` and writes the result only if nobody wrote the file in between
+ * (redone up to 5 times). `change` returns undefined to leave the file as it is; it may run more than
+ * once, so it must only compute. Returns what is stored afterwards.
+ */
+export async function updateFile<T>(
+  b: Backend,
+  path: string,
+  read: (text: string | null) => T,
+  change: (current: T) => T | undefined,
+  serialize: (value: T) => string = (v) => JSON.stringify(v),
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const got = b.readTagged ? await b.readTagged(path) : await b.read(path).then((text) => (text === null ? null : { text, etag: undefined }));
+    const current = read(got?.text ?? null);
+    const next = change(current);
+    if (next === undefined) return current;
+    try {
+      await b.write(path, serialize(next), got?.etag ? { ifMatch: got.etag } : undefined);
+      return next;
+    } catch (err) {
+      if (!(err instanceof WriteConflict) || attempt >= TRIES) throw err;
+    }
+  }
+}
+
 function parseLookup(path: string, text: string): StoredLookup {
   const v = JSON.parse(text) as Partial<StoredLookup> | null;
   if (!v || v.version !== 1 || !Array.isArray(v.queries) || !v.filtered || typeof v.savedAt !== "string") {

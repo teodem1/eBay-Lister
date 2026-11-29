@@ -58,6 +58,8 @@ export interface Proposal {
     title: string | null;
     at: string;
   };
+  /** Set while one request is sending it to eBay (ISO), so a second Send skips it. */
+  sendingAt?: string;
   /** When it was applied, dismissed or skipped (ISO); proposals done over 7 days ago are pruned. */
   doneAt?: string;
 }

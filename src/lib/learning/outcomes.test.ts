@@ -56,3 +56,35 @@ describe("learnedPosition", () => {
     expect(learnedPosition(Array.from({ length: 5 }, (_, i) => outcome(`N${i}`, null, "low")), "low")).toBeNull();
   });
 });
+
+describe("recordOutcome", () => {
+  it("keeps both sales when another was recorded while this one was being written", async () => {
+    const { WriteConflict } = await import("../comps/store");
+    const { recordOutcome, readOutcomes } = await import("./store");
+    const files: Record<string, string> = {};
+    let version = 0;
+    let sneak = true;
+    const b = {
+      read: async (p: string) => files[p] ?? null,
+      readTagged: async (p: string) => (p in files ? { text: files[p], etag: String(version) } : null),
+      write: async (p: string, body: string, opts?: { ifMatch?: string }) => {
+        if (sneak && p in files) {
+          sneak = false;
+          const other = JSON.parse(files[p]);
+          files[p] = JSON.stringify([{ ...other[0], key: "k2", soldAt: "2026-11-02" }, ...other]);
+          version++;
+        }
+        if (opts?.ifMatch !== undefined && opts.ifMatch !== String(version)) throw new WriteConflict(p);
+        files[p] = body;
+        version++;
+      },
+    };
+    const sale = (key: string, soldAt: string) =>
+      ({ key, name: "n", soldAt, soldPrice: 10, percentile: 50, salesCount: 5, median: 10, listedNow: 2, level: "normal", recordedAt: "t" }) as never;
+    sneak = false;
+    await recordOutcome(b, sale("k1", "2026-11-01"));
+    sneak = true;
+    await recordOutcome(b, sale("k3", "2026-11-03"));
+    expect((await readOutcomes(b)).map((o) => o.key).sort()).toEqual(["k1", "k2", "k3"]);
+  });
+});

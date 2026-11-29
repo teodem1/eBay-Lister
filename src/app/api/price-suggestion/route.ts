@@ -81,10 +81,15 @@ export async function POST(request: Request) {
     const anyGrade = (r: ComparableResult | null) => r && onlyCds(r.items, query.keywords);
     const soldAnyGrade = anyGrade(both.sold);
     const listedAnyGrade = anyGrade(both.current);
-    const learningStore = soldAnyGrade && listedAnyGrade ? blobBackend() : null;
-    if (learningStore && soldAnyGrade && listedAnyGrade) {
+    // Also sent back, so the ad rate is set from the same measure (and the pace as of this check).
+    const interest =
+      soldAnyGrade && listedAnyGrade
+        ? { level: engagementLevel(soldAnyGrade, new Date().toISOString(), listedAnyGrade.length), listed: listedAnyGrade.length }
+        : undefined;
+    const learningStore = interest ? blobBackend() : null;
+    if (learningStore && interest) {
       try {
-        const level = engagementLevel(soldAnyGrade, new Date().toISOString(), listedAnyGrade.length);
+        const level = interest.level;
         const position = learnedPosition(await readOutcomes(learningStore), level);
         if (position) learned = { ...position, level };
       } catch (err) {
@@ -112,6 +117,7 @@ export async function POST(request: Request) {
       unavailable: both.unavailable,
       soldLimitReached: both.soldLimitReached,
       soldRemaining: both.soldRemaining,
+      interest,
     });
   } catch (err) {
     console.error("price-suggestion failed", err);

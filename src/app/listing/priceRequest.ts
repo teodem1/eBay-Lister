@@ -73,6 +73,7 @@ export async function fetchPriceSuggestion(
       soldItems: data.sold?.comparables?.items ?? [],
       unavailable: data.unavailable ?? {},
       condition: body.sellerCondition,
+      interest: data.interest ?? undefined,
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Price check failed" };

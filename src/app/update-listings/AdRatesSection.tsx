@@ -16,13 +16,24 @@ export default function AdRatesSection() {
   const [busy, setBusy] = useState<"checking" | "applying" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, AdChangeResult>>({});
+  // Listings in no campaign (taken out by hand, or never promoted) are promoted only when ticked.
+  const [promote, setPromote] = useState<Set<string>>(new Set());
 
-  const changes = (rows ?? []).filter((r) => r.current !== r.proposed && !results[r.listingId]?.ok);
+  const shown = (rows ?? []).filter((r) => r.current !== r.proposed && !results[r.listingId]?.ok);
+  const changes = shown.filter((r) => r.current !== null || promote.has(r.listingId));
+  const toggle = (id: string) =>
+    setPromote((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   async function check() {
     setBusy("checking");
     setError(null);
     setResults({});
+    setPromote(new Set());
     const all: AdRateRow[] = [];
     try {
       for (let offset: number | undefined = 0; offset !== undefined; ) {
@@ -84,13 +95,13 @@ export default function AdRatesSection() {
           {failed > 0 && `${failed} could not be changed (shown below).`}
         </p>
       )}
-      {rows && !busy && changes.length === 0 && failed === 0 && (
+      {rows && !busy && shown.length === 0 && failed === 0 && (
         <p className="t-small text-muted">All {rows.length} live listings are at the right rate.</p>
       )}
-      {changes.length > 0 && (
+      {shown.length > 0 && (
         <>
           <ul className="flex flex-col gap-2">
-            {changes.map((r) => (
+            {shown.map((r) => (
               <li key={r.listingId} className="flex gap-2 border-t border-line pt-2">
                 {r.imageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element -- eBay-hosted photo
@@ -105,6 +116,17 @@ export default function AdRatesSection() {
                     </b>
                   </p>
                   <p className="t-caption text-muted">{r.reason}</p>
+                  {r.current === null && (
+                    <button
+                      type="button"
+                      className="chip-toggle mt-1"
+                      aria-pressed={promote.has(r.listingId)}
+                      disabled={!!busy}
+                      onClick={() => toggle(r.listingId)}
+                    >
+                      {promote.has(r.listingId) ? <Icon name="check" size={16} /> : null} Promote it
+                    </button>
+                  )}
                   {results[r.listingId] && !results[r.listingId].ok && (
                     <p className="t-caption text-warn-ink">{(results[r.listingId] as { error: string }).error}</p>
                   )}
@@ -112,7 +134,7 @@ export default function AdRatesSection() {
               </li>
             ))}
           </ul>
-          {!busy && (
+          {!busy && changes.length > 0 && (
             <button type="button" className="btn btn-secondary" onClick={apply}>
               Change {changes.length} ad rate{changes.length === 1 ? "" : "s"} on eBay
             </button>

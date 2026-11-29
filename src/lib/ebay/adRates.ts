@@ -60,7 +60,7 @@ export async function planAdRates(
         let rate;
         if (sold.length) {
           const others = await deps.competing({ listingId, barcode: l.barcode, query: l.query }).catch(() => null);
-          rate = others ? adRate(l.price, { soldItems: sold, currentItems: others }) : adRate(l.price);
+          rate = others ? adRate(l.price, { soldItems: sold, currentItems: others, savedAt: stored?.savedAt }) : adRate(l.price);
         } else {
           // No stored sales: interest can't be measured, so the price alone decides.
           const r = adRate(l.price);

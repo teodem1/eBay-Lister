@@ -1,4 +1,5 @@
 import { getEbayConfig, listingUrl } from "@/lib/ebay/config";
+import { currentAds } from "@/lib/ebay/adRates";
 import { publishListing } from "@/lib/ebay/publish";
 import { EbayApiError, EbaySellClient } from "@/lib/ebay/sell";
 import { adRate } from "@/lib/listing/adRate";
@@ -40,7 +41,19 @@ export async function POST(request: Request) {
       try {
         promoted = { percent, ...(await client.promoteListing(result.listingId, percent)) };
       } catch (err) {
-        promotionError = `Listed, but not promoted: ${(err as Error).message}`;
+        // A republish of a listing already promoted at another rate: eBay refuses a second campaign, so the
+        // rate is changed in the campaign it is in.
+        try {
+          const at = (await currentAds(client))[result.listingId];
+          if (!at) throw err;
+          if (at.percent !== percent) {
+            const failed = await client.updateAdRates(at.campaignId, [{ listingId: result.listingId, percent }]);
+            if (failed[result.listingId]) throw new Error(failed[result.listingId]);
+          }
+          promoted = { percent, campaignId: at.campaignId };
+        } catch (e) {
+          promotionError = `Listed, but not promoted: ${(e as Error).message}`;
+        }
       }
     }
     return Response.json({
