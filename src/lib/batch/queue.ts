@@ -16,6 +16,7 @@ import type { SellerCondition } from "../listing/conditionSchema";
 import type { PriceCheck } from "../pricing/priceCheck";
 import type { SortCd } from "../sort/worth";
 import type { DiscogsReference } from "../pricing/discogs";
+import type { Proposal } from "../liveBatch/types";
 
 export type BatchStatus = "pending" | "listed" | "skipped";
 export type LookupState = "queued" | "loading" | "done" | "error";
@@ -100,6 +101,8 @@ export interface AutoState {
   /** The last failure came back with the same message as the one before it. */
   sameAgain?: boolean;
   lastError?: string;
+  /** The last "Ask Claude" answer on Review (the seller's note, Claude's reply, a re-proposed price and title). */
+  asked?: NonNullable<Proposal["asked"]>;
 }
 
 /** The published draft (same shape as ListingDraft, kept loose to avoid importing zod here). */

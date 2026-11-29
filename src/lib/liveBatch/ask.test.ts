@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { LiveDetail } from "../ebay/refreshListings";
 import type { Comparable } from "../ebay/types";
-import { ASK_MODEL, ASK_PHOTO_MODEL, askAboutProposal, salesText } from "./ask";
+import { ASK_MODEL, ASK_PHOTO_MODEL, askAboutNewListing, askAboutProposal, salesText } from "./ask";
 import type { Proposal } from "./types";
 
 const OLD = "Genesis Wind & Wuthering RARE CD (Disc: Near Mint / Inlay: Very Good)";
@@ -141,5 +141,47 @@ describe("askAboutProposal", () => {
       const out = await askAboutProposal(live, proposal, "note", [], fakeClient({ answer: "No sales to compare.", matching: [], basis: "estimate", targetPrice, title: null }).client);
       expect([out.target, out.price]).toEqual([null, 21.95]);
     }
+  });
+});
+
+describe("askAboutNewListing", () => {
+  const listing = {
+    sku: "BC-1-x",
+    title: OLD,
+    price: 40,
+    aspects: [{ name: "Artist", value: "Genesis" }],
+    evidence: "Claude: median of 2 sold",
+  };
+
+  it("sends the listing's eBay photos and the seller's new ones to the vision model", async () => {
+    const { client, parse } = fakeClient({ answer: "LED copies sold higher.", matching: [2], basis: "estimate", targetPrice: 55, title: null });
+    const photo = { mediaType: "image/jpeg" as const, data: "AAAA" };
+    const out = await askAboutNewListing(listing, "LED spine", sales, client, [photo], ["https://i.ebayimg.com/back.jpg", "http://not-https/x.jpg"]);
+    const req = parse.mock.calls[0][0];
+    expect(req.model).toBe(ASK_PHOTO_MODEL);
+    const content = req.messages[0].content;
+    expect(content[0]).toEqual({ type: "image", source: { type: "url", url: "https://i.ebayimg.com/back.jpg" } });
+    expect(content[1].source.type).toBe("base64");
+    expect(content[2].text).toContain("Listed title: " + OLD);
+    expect([out.target, out.price, out.previousPrice, out.matching]).toEqual([55, 55, 40, ["b"]]);
+  });
+
+  it("lists a lower target with Best Offer room and keeps the first price across asks", async () => {
+    const out = await askAboutNewListing({ ...listing, previousPrice: 44 }, "note", sales, fakeClient({ answer: "a", matching: [], basis: "estimate", targetPrice: 20, title: null }).client);
+    expect([out.target, out.price, out.previousPrice]).toEqual([20, 23.53, 44]);
+  });
+
+  it("keeps a title only when it keeps the grades and every word", async () => {
+    const good = OLD.replace("RARE CD", "RARE LED Spine CD");
+    const ok = await askAboutNewListing(listing, "n", sales, fakeClient({ answer: "a", matching: [], basis: "estimate", targetPrice: 40, title: good }).client);
+    expect(ok.title).toBe(good);
+    const regraded = OLD.replace("Inlay: Very Good", "Inlay: Near Mint");
+    const bad = await askAboutNewListing(listing, "n", sales, fakeClient({ answer: "a", matching: [], basis: "estimate", targetPrice: 40, title: regraded }).client);
+    expect(bad.title).toBeNull();
+  });
+
+  it("gives no price when Claude has none", async () => {
+    const out = await askAboutNewListing(listing, "n", [], fakeClient({ answer: "a", matching: [], basis: "estimate", targetPrice: 0, title: null }).client);
+    expect([out.target, out.price]).toEqual([null, null]);
   });
 });

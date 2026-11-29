@@ -27,6 +27,9 @@ import {
   retryByRescan,
   liveChangeForSku,
   withLiveChange,
+  needsMoreInfo,
+  askRequest,
+  draftWithAnswer,
 } from "./auto";
 import type { LookupResponse } from "../lookup";
 
@@ -329,5 +332,38 @@ describe("withLiveChange", () => {
     expect(next.auto?.draft?.aspects).toHaveLength(2);
     expect(liveChangeForSku([published], "BC-other", { price: 20 })).toEqual([]);
     expect(liveChangeForSku([published], "BC-075992731324-1", { price: 20 })[0].item.auto?.price).toBe(20);
+  });
+});
+
+describe("Ask Claude on Review", () => {
+  const draft = { sku: "BC-1", title: "Genesis Wind CD (Disc: Near Mint / Inlay: Near Mint)", categoryId: "176984", aspects: [{ name: "Artist", value: "Genesis", guessed: false }], descriptionHtml: "<p>x</p>", quantity: 1, imageUrls: [], condition: "USED_EXCELLENT" as const, price: 20 };
+  const sale = { itemId: "s1", title: "Genesis Wind CD", price: { value: 19, currency: "CAD" }, shippingCost: null, itemLocation: { country: "CA", postalCode: null }, shippingDestination: null, condition: "Used", soldDate: "2026-11-01", quantitySold: 1, url: null, imageUrl: "x" };
+  const published = (sold: PriceSuggestion | null, extra = {}) =>
+    cd({ auto: { stage: "published", photos: ["front", "back", "disc"], draft, priceBasis: "Claude: median", priceCheck: { ...check(sold, suggestion(4, 22)), soldItems: sold ? [sale] : [], currentItems: [{ ...sale, itemId: "c1" }] }, ...extra } });
+
+  it("asks for more details when few or no copies sold, never once the seller asked", () => {
+    expect(needsMoreInfo(published(null))).toMatch(/No sold copies/);
+    expect(needsMoreInfo(published(suggestion(2, 20)))).toMatch(/Only 2 sold copies/);
+    expect(needsMoreInfo(published({ ...suggestion(6, 20), confidence: "low" } as PriceSuggestion))).toMatch(/vary a lot/);
+    expect(needsMoreInfo(published(suggestion(6, 20)))).toBeNull();
+    const asked = { note: "n", answer: "a", matching: [], basis: "estimate" as const, previousPrice: 20, target: 25, price: 25, title: null, at: "t" };
+    expect(needsMoreInfo(published(null, { asked }))).toBeNull();
+  });
+
+  it("sends the sold copies (else the listings), back cover first, and the first price on a second ask", () => {
+    const body = askRequest(published(suggestion(2, 20)), "LED spine", []);
+    expect(body.sales.map((s) => s.itemId)).toEqual(["s1"]);
+    expect(body.photoUrls).toEqual(["back", "disc", "front"]);
+    expect(body.listing).toMatchObject({ sku: "BC-1", price: 20, aspects: [{ name: "Artist", value: "Genesis" }], previousPrice: undefined });
+    const none = askRequest(published(null, { asked: { previousPrice: 18 } }), "n", []);
+    expect(none.sales.map((s) => s.itemId)).toEqual(["c1"]);
+    expect(none.listing.evidence).toMatch(/current asking prices/);
+    expect(none.listing.previousPrice).toBe(18);
+  });
+
+  it("puts Claude's price and title on the draft, keeping the rest", () => {
+    const asked = { note: "n", answer: "a", matching: [], basis: "estimate" as const, previousPrice: 20, target: 25, price: 25, title: null, at: "t" };
+    expect(draftWithAnswer(draft, asked)).toEqual({ ...draft, price: 25 });
+    expect(draftWithAnswer(draft, { ...asked, price: null, title: "New" })).toEqual({ ...draft, title: "New" });
   });
 });
