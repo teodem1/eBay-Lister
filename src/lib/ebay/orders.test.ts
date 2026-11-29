@@ -45,3 +45,16 @@ describe("messageBuyer", () => {
     await expect(new EbaySellClient(config, fetchImpl).messageBuyer({ itemId: "1", buyer: "b", subject: "s", body: "b" })).rejects.toThrow(/Not a partner/);
   });
 });
+
+describe("putInventoryItemRaw", () => {
+  it("sends a live listing's two record labels as one value", async () => {
+    const { fetchImpl, calls } = fake(() => new Response(null, { status: 204 }));
+    await new EbaySellClient(config, fetchImpl).putInventoryItemRaw("BC-1", {
+      sku: "BC-1",
+      product: { title: "T", aspects: { "Record Label": ["BMG", "RCA Victor"], Genre: ["Rock", "Pop"] } },
+    });
+    const body = JSON.parse(String(calls[1].init?.body));
+    expect(body.sku).toBeUndefined();
+    expect(body.product.aspects).toEqual({ "Record Label": ["BMG / RCA Victor"], Genre: ["Rock", "Pop"] });
+  });
+});

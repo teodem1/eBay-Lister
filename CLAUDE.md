@@ -208,6 +208,9 @@ Server code:
 - `src/lib/ebay/comparables.ts` — Marketplace Insights sold search with Browse fallback.
 - `src/lib/pricing/` — price suggestion from comparables; served by `src/app/api/price-suggestion/route.ts`. See `docs/sold-price-data.md`.
 - `src/lib/ebay/sell.ts` — user-token client (OAuth, Inventory API, Taxonomy). `fetch` is injectable for tests.
+  Both inventory item writes cut single-value specifics (Record Label, Release Year...) to one value
+  (`withSingleValueAspects` in `src/lib/ebay/singleAspects.ts`), else eBay refuses the item ("Label company information must be a single id").
+  Blob conditional writes take the ETag from `head()` (the download's ETag is the CDN's and never matches `ifMatch`).
   eBay condition enums live in `src/lib/ebay/conditions.ts` (re-exported by `sell.ts`) so screens can use them
   without bundling the client. Likewise zod schemas stay out of screen code: `SellerConditionSchema` is in
   `src/lib/listing/conditionSchema.ts`, `TITLE_MAX` in `src/lib/listing/limits.ts`. Screens import types only from

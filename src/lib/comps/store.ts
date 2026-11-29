@@ -4,7 +4,7 @@
  * these reject; a caller must stop rather than treat it as "not stored" and
  * spend a paid lookup.
  */
-import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 import { filterLookup, lookupKeys, type StoredLookup } from "./record";
 
 export interface Backend {
@@ -30,17 +30,29 @@ export function blobBackend(env: Record<string, string | undefined> = process.en
   const storeId = env.BLOB_STORE_ID || undefined;
   if (!token && !storeId) return null;
   const auth = token ? { token } : { storeId };
-  const readTagged = async (path: string) => {
+  const read = async (path: string) => {
     const res = await get(path, { access: "private", useCache: false, ...auth });
     if (!res) return null;
     if (res.statusCode !== 200) throw new Error(`Stored file ${path} came back without a body.`);
-    return { text: await new Response(res.stream).text(), etag: res.blob.etag };
+    return new Response(res.stream).text();
+  };
+  // The ETag comes from head(), the same metadata `put` checks `ifMatch` against. The ETag header of the
+  // download is the CDN's own and never matches, so every conditional write failed with it. head() runs
+  // first: a write between the two calls then only causes a conflict (and a redo), never a lost change.
+  const readTagged = async (path: string) => {
+    let meta;
+    try {
+      meta = await head(path, auth);
+    } catch (err) {
+      if (err instanceof BlobNotFoundError) return null;
+      throw err;
+    }
+    const text = await read(path);
+    return text === null ? null : { text, etag: meta.etag };
   };
   return {
     readTagged,
-    async read(path) {
-      return (await readTagged(path))?.text ?? null;
-    },
+    read,
     async write(path, body, opts) {
       try {
         await put(path, body, {

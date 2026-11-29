@@ -5,6 +5,7 @@
 
 import type { EbayConfig } from "./config";
 import { CONDITION_IDS, type Condition } from "./conditions";
+import { withSingleValueAspects } from "./singleAspects";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -313,7 +314,7 @@ export class EbaySellClient {
     const product: Record<string, unknown> = {
       title: item.title,
       description: item.descriptionHtml,
-      aspects: item.aspects,
+      aspects: withSingleValueAspects(item.aspects),
       imageUrls: item.imageUrls,
     };
     if (item.ean?.length) product.ean = item.ean;
@@ -401,6 +402,9 @@ export class EbaySellClient {
     // Read-only fields eBay returns but does not take back.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { sku: _sku, groupIds: _g, inventoryItemGroupKeys: _k, ...body } = item;
+    // Listings published before the single-value rule may hold two labels; eBay refuses them on any revise.
+    const product = body.product as { aspects?: Record<string, string[]> } | undefined;
+    if (product?.aspects) body.product = { ...product, aspects: withSingleValueAspects(product.aspects) };
     const res = await this.sellRequest("update inventory item", "PUT", `/inventory_item/${encodeURIComponent(sku)}`, body);
     if (res.status !== 201 && res.status !== 204 && !res.ok) {
       throw new EbayApiError("update inventory item", res.status, await readBody(res));
