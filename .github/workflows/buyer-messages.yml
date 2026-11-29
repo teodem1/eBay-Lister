@@ -1,0 +1,29 @@
+# Checks for new one-CD orders every 30 minutes in the day (Eastern time) and sends their buyers the
+# seller's message (src/lib/buyerMessages/). Vercel's free plan runs its own cron only once a day.
+# Needs the repository secret CRON_SECRET (the same value as CRON_SECRET on Vercel) and the
+# variable CAP_SERVER_URL (the hosted app). Without the secret the job does nothing.
+name: Buyer messages
+
+on:
+  schedule:
+    # 11:00 to 04:30 UTC, about 7 AM to midnight Eastern.
+    - cron: "*/30 0-4,11-23 * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check new orders
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || vars.CAP_SERVER_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then
+            echo "CRON_SECRET or CAP_SERVER_URL is not set; nothing to do."
+            exit 0
+          fi
+          curl -sS --fail-with-body --max-time 90 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${APP_URL%/}/api/cron/buyer-messages"

@@ -462,11 +462,13 @@ body {
     background: var(--surface);
     transition: transform 150ms;
   }
-  .switch[aria-checked="true"] {
+  .switch[aria-checked="true"],
+  [aria-checked="true"] > .switch {
     border-color: var(--accent);
     background: var(--brand);
   }
-  .switch[aria-checked="true"]::after {
+  .switch[aria-checked="true"]::after,
+  [aria-checked="true"] > .switch::after {
     transform: translateX(1.25rem);
     border-color: var(--accent);
   }

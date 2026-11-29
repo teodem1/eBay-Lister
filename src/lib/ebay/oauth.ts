@@ -10,6 +10,8 @@ export const SELLER_SCOPES = [
   "https://api.ebay.com/oauth/api_scope/sell.inventory",
   "https://api.ebay.com/oauth/api_scope/sell.account",
   "https://api.ebay.com/oauth/api_scope/sell.marketing",
+  // Reads new orders for the buyer messages (src/lib/buyerMessages/).
+  "https://api.ebay.com/oauth/api_scope/sell.fulfillment",
 ];
 
 export function authorizeUrl(config: EbayConfig, ruName: string, state: string): string {

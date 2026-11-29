@@ -41,6 +41,15 @@ export default function ReviewScreen() {
           <Icon name="chevron" size={18} className="text-subtle" />
         </Link>
 
+        <Link href="/buyer-messages" className="card flex items-center gap-3 p-3">
+          <Icon name="bolt" size={20} className="text-brand-ink" />
+          <span className="flex-1">
+            <span className="t-title block">Buyer messages</span>
+            <span className="t-small text-muted">Offer one-CD buyers free shipping on more CDs in the same box</span>
+          </span>
+          <Icon name="chevron" size={18} className="text-subtle" />
+        </Link>
+
         <BatchReviewSection />
 
         {!hydrated ? (

@@ -116,6 +116,17 @@ export async function hasHeaderAccess(key: string | undefined, header: string | 
   return sameString(await accessToken(header), await accessToken(key));
 }
 
+/**
+ * Scheduled checks (Vercel Cron, the GitHub Actions schedule) call the /api/cron/ routes with
+ * "Authorization: Bearer <CRON_SECRET>". Nothing else gets in that way, and nothing does while CRON_SECRET is unset.
+ */
+export const CRON_PREFIX = "/api/cron/";
+
+export async function hasCronAccess(secret: string | undefined, authorization: string | null): Promise<boolean> {
+  const bearer = authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() : null;
+  return hasHeaderAccess(secret?.trim() || undefined, bearer);
+}
+
 /** Where to go after unlocking: only a path on this site, never another host. */
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
