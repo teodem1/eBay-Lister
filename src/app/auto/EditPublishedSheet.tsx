@@ -6,9 +6,8 @@ import { Icon, Spinner } from "@/components/ui";
 import { TITLE_MAX } from "@/lib/listing/limits";
 import { autoState } from "@/lib/auto/auto";
 import type { BatchItem } from "@/lib/batch/queue";
-import { autoStore } from "@/lib/batch/store";
 import DescriptionEditor from "@/app/listing/DescriptionEditor";
-import { saveToCollection } from "./useAutoRun";
+import { reviseAutoListing } from "./reviseAuto";
 
 /**
  * Bottom sheet to change a listing the Auto tab published: title, price and
@@ -47,19 +46,7 @@ export default function EditPublishedSheet({ item, onClose }: { item: BatchItem;
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/api/listing/revise", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error([data.error ?? "Couldn't update the listing", ...(data.problems ?? [])].join(" "));
-      autoStore.update(item.id, (x) => ({
-        ...x,
-        auto: { ...autoState(x), draft, price: draft.price, revisedAt: new Date().toISOString() },
-      }));
-      const updated = autoStore.get(item.id);
-      if (updated) saveToCollection(updated);
+      await reviseAutoListing(item, draft);
       setSaved(true);
       setTimeout(close, 900);
     } catch (e) {

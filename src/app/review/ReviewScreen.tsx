@@ -2,12 +2,15 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { AppBar, Icon, TabBar } from "@/components/ui";
+import { AppBar, Icon, Spinner, TabBar } from "@/components/ui";
 import { formatMoney } from "@/app/listing/priceRequest";
 import EditPublishedSheet from "@/app/auto/EditPublishedSheet";
 import SoldComparison from "./SoldComparison";
 import BatchReviewSection from "./BatchReviewSection";
-import { autoState, priceGrade } from "@/lib/auto/auto";
+import { AskClaude, type Asked } from "./ProposalExtras";
+import { request } from "@/app/update-listings/batchView";
+import { reviseAutoListing } from "@/app/auto/reviseAuto";
+import { askRequest, autoState, compareToComparables, draftWithAnswer, needsMoreInfo, priceGrade } from "@/lib/auto/auto";
 import { batchItemName, type BatchItem } from "@/lib/batch/queue";
 import { autoStore, useAuto } from "@/lib/batch/store";
 
@@ -29,28 +32,8 @@ export default function ReviewScreen() {
 
   return (
     <>
-      <AppBar title="Review" subtitle="What the Auto tab published, with the sold prices behind each price." />
+      <AppBar title="Review" subtitle="What the Auto tab published. Ask Claude when a price needs more details." />
       <main className="page page-tabs pt-3">
-
-        <Link href="/update-listings" className="card flex items-center gap-3 p-3">
-          <Icon name="edit" size={20} className="text-brand-ink" />
-          <span className="flex-1">
-            <span className="t-title block">Update live listings</span>
-            <span className="t-small text-muted">Rewrite titles, item specifics and descriptions of all your live listings</span>
-          </span>
-          <Icon name="chevron" size={18} className="text-subtle" />
-        </Link>
-
-        <Link href="/buyer-messages" className="card flex items-center gap-3 p-3">
-          <Icon name="bolt" size={20} className="text-brand-ink" />
-          <span className="flex-1">
-            <span className="t-title block">Buyer messages</span>
-            <span className="t-small text-muted">Offer one-CD buyers free shipping on more CDs in the same box</span>
-          </span>
-          <Icon name="chevron" size={18} className="text-subtle" />
-        </Link>
-
-        <BatchReviewSection />
 
         {!hydrated ? (
           <div className="skeleton h-32" />
@@ -83,6 +66,12 @@ export default function ReviewScreen() {
             <p className="t-small px-1 text-muted">Done and Clear list only remove listings from this screen; they stay on eBay.</p>
           </section>
         )}
+        <BatchReviewSection />
+
+        <nav className="card flex flex-col divide-y divide-line p-0" aria-label="More">
+          <ToolLink href="/update-listings" icon="edit" title="Update live listings" />
+          <ToolLink href="/buyer-messages" icon="bolt" title="Buyer messages" />
+        </nav>
         {editItem && <EditPublishedSheet item={editItem} onClose={() => setEditing(null)} />}
       </main>
       <TabBar active="review" />
@@ -90,40 +79,111 @@ export default function ReviewScreen() {
   );
 }
 
-/** One published listing: its photos, title and price, with Edit, eBay and Done (removes it from Review). */
+/** A row of the "More" card at the bottom: another screen reached from Review. */
+function ToolLink({ href, icon, title }: { href: string; icon: "edit" | "bolt"; title: string }) {
+  return (
+    <Link href={href} className="flex min-h-12 items-center gap-3 px-3 py-2">
+      <Icon name={icon} size={20} className="text-brand-ink" />
+      <span className="t-title flex-1">{title}</span>
+      <Icon name="chevron" size={18} className="text-subtle" />
+    </Link>
+  );
+}
+
+/**
+ * One published listing: cover, title and price, a one-line summary of the sales behind the price, and
+ * "Ask Claude" (open on its own when few copies sold, so the seller can add details or photos for a more
+ * accurate price; the answer goes to eBay with "Update eBay"). Edit, eBay and Done (removes it from Review).
+ */
 function ReviewCard({ item, onEdit, onDone }: { item: BatchItem; onEdit: () => void; onDone: () => void }) {
   const a = autoState(item);
   const d = a.draft;
+  const why = needsMoreInfo(item);
+  const [asking, setAsking] = useState(!!why);
+  const [sales, setSales] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const cmp = d ? compareToComparables(d.price, a.priceCheck) : null;
+  const cover = a.photos[0] ?? item.coverUrl;
+
+  function keep(asked: Asked) {
+    setMessage(null);
+    autoStore.update(item.id, (x) => ({ ...x, auto: { ...autoState(x), asked } }));
+  }
+
+  async function sendAnswer(asked: Asked) {
+    if (!d) return;
+    setSending(true);
+    setMessage(null);
+    try {
+      await reviseAutoListing(item, draftWithAnswer(d, asked), { asked, priceBasis: `Ask Claude: ${asked.answer}` });
+      setMessage({ ok: true, text: "Updated on eBay." });
+    } catch (e) {
+      setMessage({ ok: false, text: (e as Error).message });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const changes = (x: Asked) => d && ((x.price !== null && Math.abs(x.price - d.price) >= 0.005) || (x.title !== null && x.title !== d.title));
+
   return (
     <li className="card flex flex-col gap-3 p-3">
-      {a.photos.length > 0 && (
-        <div className="grid grid-cols-4 gap-2">
-          {a.photos.map((u, i) => (
-            // eslint-disable-next-line @next/next/no-img-element -- eBay-hosted photo
-            <img key={u} src={u} alt={i === 0 ? "Front cover" : i === 1 ? "Back cover" : `Photo ${i + 1}`} className="aspect-square w-full rounded-lg border border-line bg-surface-2 object-cover" />
-          ))}
-        </div>
-      )}
-      <div>
-        <p className="font-semibold leading-snug">{d?.title ?? batchItemName(item)}</p>
-        <p className="t-small mt-1">
-          <b className="tabular-nums">{d ? formatMoney(d.price, "CAD") : ""}</b>
-          {a.revisedAt && <span className="chip ml-2 bg-brand-soft py-0 text-brand-ink">Edited</span>}
-        </p>
-        {a.promotedReason && (
-          <p className="t-small mt-1 text-muted">
-            {a.promotedPercent ? `Ad rate ${a.promotedPercent}%` : "Not promoted"}: {a.promotedReason}.
-          </p>
+      <div className="flex gap-3">
+        {cover ? (
+          // eslint-disable-next-line @next/next/no-img-element -- eBay-hosted photo
+          <img src={cover} alt="Front cover" className="h-20 w-20 shrink-0 rounded-lg border border-line bg-surface-2 object-cover" />
+        ) : (
+          <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2 text-muted">
+            <Icon name="disc" />
+          </span>
         )}
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold leading-snug">{d?.title ?? batchItemName(item)}</p>
+          <p className="t-small mt-1">
+            <b className="tabular-nums">{d ? formatMoney(d.price, "CAD") : ""}</b>
+            {a.revisedAt && <span className="chip ml-2 bg-brand-soft py-0 text-brand-ink">Edited</span>}
+          </p>
+          <button type="button" className="link t-caption mt-0.5 py-1 text-left" aria-expanded={sales} onClick={() => setSales((o) => !o)}>
+            {cmp
+              ? `${cmp.count} ${cmp.basis === "sold" ? "sold" : "listed"}, median ${formatMoney(cmp.median, "CAD")}`
+              : "No eBay copies found"}
+            {" · "}
+            {sales ? "hide" : "see them"}
+          </button>
+        </div>
       </div>
-      {d && <SoldComparison price={d.price} check={a.priceCheck} discogs={a.discogs} grade={priceGrade(item.condition)} />}
+      {d && sales && <SoldComparison price={d.price} check={a.priceCheck} discogs={a.discogs} grade={priceGrade(item.condition)} />}
       {a.promotionError && <p className="notice notice-warn t-small">{a.promotionError}</p>}
+      {d && asking && (
+        <AskClaude
+          asked={a.asked}
+          intro={why ?? undefined}
+          send={(note, photos) => request("/api/listing/ask", askRequest(item, note, photos))}
+          onAnswer={keep}
+          actions={(x) =>
+            changes(x) ? (
+              <button type="button" className="btn btn-primary mt-1" disabled={sending} onClick={() => sendAnswer(x)}>
+                {sending ? <Spinner /> : <Icon name="check" size={18} />} Update eBay
+                {x.price !== null && Math.abs(x.price - d.price) >= 0.005 ? ` to ${formatMoney(x.price, "CAD")}` : ""}
+                {x.title !== null && x.title !== d.title ? " with the new title" : ""}
+              </button>
+            ) : null
+          }
+        />
+      )}
+      {message && <p className={`notice t-small ${message.ok ? "notice-ok" : "notice-bad"}`}>{message.text}</p>}
+      {d && !asking && (
+        <button type="button" className="btn btn-secondary w-full" onClick={() => setAsking(true)}>
+          <Icon name="search" size={18} /> Ask Claude about this price
+        </button>
+      )}
       <div className="flex gap-2">
         <button type="button" className="btn btn-secondary flex-1" onClick={onEdit}>
           Edit
         </button>
         {item.listingUrl && (
-          <a href={item.listingUrl} target="_blank" rel="noreferrer" className="btn btn-secondary flex-1">
+          <a href={item.listingUrl} target="_blank" rel="noreferrer" className="btn btn-secondary flex-1" aria-label="Open on eBay">
             eBay <Icon name="external" size={16} />
           </a>
         )}

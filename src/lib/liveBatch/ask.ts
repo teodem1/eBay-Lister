@@ -17,6 +17,8 @@ export const ASK_MODEL = "claude-haiku-5-5";
 /** With photos: reading a matrix code or small print off a disc needs the stronger vision model. */
 export const ASK_PHOTO_MODEL = "claude-sonnet-5-5";
 export const ASK_MAX_PHOTOS = 3;
+/** Photos of a new listing already on eBay (front, back, extras) that go with an ask. */
+export const ASK_MAX_LISTING_PHOTOS = 4;
 
 /** A photo of the seller's copy, as the phone sends it (base64, no data: prefix). */
 export interface AskPhoto {
@@ -92,6 +94,53 @@ export interface AskAnswer {
   at: string;
 }
 
+/** Claude's raw answer and the sales it was shown (line #n is shown[n - 1]). */
+async function askModel(
+  listing: string,
+  note: string,
+  sales: Comparable[],
+  client: Anthropic,
+  photos: AskPhoto[],
+  photoUrls: string[] = [],
+) {
+  const images = [
+    ...photoUrls.slice(0, ASK_MAX_LISTING_PHOTOS).map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })),
+    ...photos.slice(0, ASK_MAX_PHOTOS).map((ph) => ({
+      type: "image" as const,
+      source: { type: "base64" as const, media_type: ph.mediaType, data: ph.data },
+    })),
+  ];
+  const response = await client.beta.messages.parse({
+    model: images.length ? ASK_PHOTO_MODEL : ASK_MODEL,
+    max_tokens: 2000,
+    output_config: { effort: "low", format: betaZodOutputFormat(AskSchema) },
+    system: SYSTEM,
+    messages: [
+      {
+        role: "user",
+        content: [
+          ...images,
+          {
+            type: "text" as const,
+            text: `${listing}\n\n${images.length ? `The ${images.length} photo(s) above show the seller's copy.\n\n` : ""}Seller's note about their copy:\n${note || "(none, see the photos)"}\n\nSold sales (${Math.min(sales.length, MAX_SALES)}):\n${salesText(sales) || "none stored"}`,
+          },
+        ],
+      },
+    ],
+  });
+  const out = response.parsed_output;
+  if (!out) throw new Error("Claude did not answer in the expected form. Try again.");
+  const shown = sales.slice(0, MAX_SALES);
+  const target = Number.isFinite(out.targetPrice) && out.targetPrice > 0 ? Math.round(out.targetPrice * 100) / 100 : null;
+  return {
+    out,
+    target,
+    title: out.title?.trim() || null,
+    matching: [...new Set(out.matching)].map((n) => shown[n - 1]?.itemId).filter((id): id is string => !!id),
+    questions: (out.questions ?? []).map((q) => q.trim()).filter(Boolean).slice(0, 3),
+  };
+}
+
 export async function askAboutProposal(
   live: LiveDetail,
   p: Proposal,
@@ -105,43 +154,72 @@ export async function askAboutProposal(
     `Price now: ${p.snapshot.price ?? "none"} CAD. Proposed: ${p.price ?? "none"} CAD (sales-based: ${p.target ?? p.price ?? "none"}).`,
     `Evidence so far: ${p.evidence}`,
   ].join("\n");
-  const response = await client.beta.messages.parse({
-    model: photos.length ? ASK_PHOTO_MODEL : ASK_MODEL,
-    max_tokens: 2000,
-    output_config: { effort: "low", format: betaZodOutputFormat(AskSchema) },
-    system: SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: [
-          ...photos.slice(0, ASK_MAX_PHOTOS).map((ph) => ({
-            type: "image" as const,
-            source: { type: "base64" as const, media_type: ph.mediaType, data: ph.data },
-          })),
-          {
-            type: "text" as const,
-            text: `${listing}\n\n${photos.length ? `The ${photos.length} photo(s) above show the seller's copy.\n\n` : ""}Seller's note about their copy:\n${note || "(none, see the photos)"}\n\nSold sales (${Math.min(sales.length, MAX_SALES)}):\n${salesText(sales) || "none stored"}`,
-          },
-        ],
-      },
-    ],
-  });
-  const shown = sales.slice(0, MAX_SALES);
-  const out = response.parsed_output;
-  if (!out) throw new Error("Claude did not answer in the expected form. Try again.");
-  const target = Number.isFinite(out.targetPrice) && out.targetPrice > 0 ? Math.round(out.targetPrice * 100) / 100 : null;
-  const title = out.title?.trim() || null;
-  const titleOk = title !== null && title !== p.title && checkProposal(live, { ...p, title }).length === 0;
+  const r = await askModel(listing, note, sales, client, photos);
+  const titleOk = r.title !== null && r.title !== p.title && checkProposal(live, { ...p, title: r.title }).length === 0;
   return {
     note,
-    answer: out.answer.trim(),
-    matching: [...new Set(out.matching)].map((n) => shown[n - 1]?.itemId).filter((id): id is string => !!id),
-    basis: out.basis,
+    answer: r.out.answer.trim(),
+    matching: r.matching,
+    basis: r.out.basis,
     previousPrice: p.asked ? p.asked.previousPrice : p.price,
-    questions: (out.questions ?? []).map((q) => q.trim()).filter(Boolean).slice(0, 3),
-    target,
-    price: target === null ? p.price : offerRoom(p.snapshot.price, target),
-    title: titleOk ? title : null,
+    questions: r.questions,
+    target: r.target,
+    price: r.target === null ? p.price : offerRoom(p.snapshot.price, r.target),
+    title: titleOk ? r.title : null,
+    at: new Date().toISOString(),
+  };
+}
+
+/** A listing the Auto tab just published, as the phone keeps it (Review > Ask Claude). */
+export interface NewListing {
+  sku: string;
+  title: string;
+  price: number;
+  aspects: { name: string; value: string }[];
+  /** How the Auto tab picked the price, e.g. "Claude: median of 6 sold". */
+  evidence: string;
+  /** The first price, before any Ask Claude answer. */
+  previousPrice?: number;
+}
+
+/**
+ * "Ask Claude" on a CD the Auto tab just listed: the same re-weighing as a batch proposal, against the
+ * price check saved on the phone (no new sold lookup). The listing's own photos (eBay-hosted) go with
+ * the seller's new ones, so Claude can read the back cover and extras already shot. Nothing is sent
+ * to eBay: the seller taps "Update eBay" to use the answer.
+ */
+export async function askAboutNewListing(
+  l: NewListing,
+  note: string,
+  sales: Comparable[],
+  client: Anthropic = new Anthropic(),
+  photos: AskPhoto[] = [],
+  photoUrls: string[] = [],
+): Promise<AskAnswer> {
+  const listing = [`Listed title: ${l.title}`, `Listed price: ${l.price} CAD.`, `Evidence so far: ${l.evidence}`].join("\n");
+  const r = await askModel(listing, note, sales, client, photos, photoUrls.filter((u) => /^https:\/\/\S+$/.test(u)));
+  // The same title checks as a batch proposal: grades kept, no word of the listed title dropped, 80 characters.
+  const live: LiveDetail = {
+    sku: l.sku,
+    title: l.title,
+    price: l.price,
+    query: "",
+    aspects: Object.fromEntries(l.aspects.map((a) => [a.name, [a.value]])),
+    descriptionHtml: "",
+    imageUrls: [],
+  };
+  const asProposal = { sku: l.sku, title: r.title ?? "", addAspects: {}, price: l.price, pendingPrice: null } as unknown as Proposal;
+  const titleOk = r.title !== null && r.title !== l.title && checkProposal(live, asProposal).length === 0;
+  return {
+    note,
+    answer: r.out.answer.trim(),
+    matching: r.matching,
+    basis: r.out.basis,
+    previousPrice: l.previousPrice ?? l.price,
+    questions: r.questions,
+    target: r.target,
+    price: r.target === null ? null : offerRoom(l.price, r.target),
+    title: titleOk ? r.title : null,
     at: new Date().toISOString(),
   };
 }

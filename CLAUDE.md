@@ -128,7 +128,13 @@ Screens (phone first):
 - `/review` — `src/app/review/ReviewScreen.tsx` ("Review" tab): the Auto tab's published listings with photos, price and
   Claude's reason, and `SoldComparison.tsx`: the price on a strip among the last sold copies from the saved price check
   (no new sold-comps call; current listings when nothing sold) and the sales (tap for `ComparableSheet`),
-  plus the Discogs price guide when it was checked.
+  plus the Discogs price guide when it was checked (folded behind the one-line "N sold, median $X · see them").
+  Each card is cover, title, price, that line and "Ask Claude" (`AskClaude` in `ProposalExtras.tsx`, note + up to 3
+  new photos; the listing's own eBay photos go too): it opens on its own when the price is uncertain (`needsMoreInfo`
+  in `src/lib/auto/auto.ts`: no or under 3 sold copies, or low confidence) and posts `askRequest` to `/api/listing/ask`
+  (phone only, `askAboutNewListing` in `src/lib/liveBatch/ask.ts`, sales from the saved price check, no lookup).
+  "Update eBay to $X" revises the listing with the answer (`draftWithAnswer`, `reviseAutoListing` in
+  `src/app/auto/reviseAuto.ts`). Update live listings and Buyer messages are one "More" card at the bottom.
   "Done" removes a listing from Review (only on the phone; it stays on eBay).
   "Edit" (`src/app/auto/EditPublishedSheet.tsx`: title, price, description) sends the draft to
   `/api/listing/revise` (`reviseListing` in `publish.ts`: replaces the inventory item and offer of the same SKU, no republish).

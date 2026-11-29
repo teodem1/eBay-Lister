@@ -396,3 +396,57 @@ export function withLiveChange(item: BatchItem, change: LiveChange): BatchItem {
 export function liveChangeForSku(items: BatchItem[], sku: string, change: LiveChange): { id: string; item: BatchItem }[] {
   return items.filter((x) => x.auto?.draft?.sku === sku).map((x) => ({ id: x.id, item: withLiveChange(x, change) }));
 }
+
+/** Fewer sold copies than this, and the Review tab asks the seller for more details for Claude. */
+export const FEW_SALES = 3;
+
+/**
+ * Why the price of a published Auto CD is uncertain enough that Review opens "Ask Claude" on its own:
+ * no or few sold copies, or a low-confidence check. Null when the sales back the price well, or once
+ * the seller has asked.
+ */
+export function needsMoreInfo(item: BatchItem): string | null {
+  const a = autoState(item);
+  if (a.asked || !a.draft) return null;
+  const sold = a.priceCheck?.sold;
+  const n = sold?.usedCount ?? 0;
+  if (n === 0) return "No sold copies were found, so this price is a guess from listings. Tell Claude more about your copy or add a photo for a more accurate price.";
+  if (n < FEW_SALES) return `Only ${n} sold ${n === 1 ? "copy" : "copies"} found. Tell Claude more about your copy or add a photo for a more accurate price.`;
+  if (sold?.confidence === "low") return "The sold prices vary a lot. Tell Claude more about your copy or add a photo for a more accurate price.";
+  return null;
+}
+
+/** What Review's "Ask Claude" sends for a published Auto CD: the listing, its saved sales and its eBay photos. */
+export function askRequest(item: BatchItem, note: string, photos: { mediaType: string; data: string }[]) {
+  const a = autoState(item);
+  const d = a.draft!;
+  const check = a.priceCheck;
+  // Sold copies, else the current listings the price came from.
+  const sales = (check?.soldItems.length ? check.soldItems : (check?.currentItems ?? [])).map((c) => ({
+    itemId: c.itemId,
+    title: c.title,
+    price: c.price,
+    soldDate: c.soldDate,
+    condition: c.condition,
+  }));
+  return {
+    listing: {
+      sku: d.sku,
+      title: d.title,
+      price: d.price,
+      aspects: d.aspects.map(({ name, value }) => ({ name, value })),
+      evidence: [a.priceBasis, check?.soldItems.length ? "" : "No sold copies: the sales below are current asking prices."].filter(Boolean).join(" "),
+      previousPrice: a.asked?.previousPrice ?? undefined,
+    },
+    sales,
+    // Back cover and extras first: they show the pressing; the front cover is last.
+    photoUrls: [...a.photos.slice(1), ...a.photos.slice(0, 1)].slice(0, 4),
+    note,
+    photos,
+  };
+}
+
+/** The draft with Claude's answer used: its re-proposed price and, when it gave one, its title. */
+export function draftWithAnswer(draft: ListingDraftLike, asked: NonNullable<AutoState["asked"]>): ListingDraftLike {
+  return { ...draft, title: asked.title ?? draft.title, price: asked.price ?? draft.price };
+}

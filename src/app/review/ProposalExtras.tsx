@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon, Spinner } from "@/components/ui";
 import ComparableSheet from "@/app/listing/ComparableSheet";
 import { formatMoney } from "@/app/listing/priceRequest";
@@ -22,7 +22,9 @@ async function toAskPhoto(file: File): Promise<AskPhoto> {
   return { url: URL.createObjectURL(blob), mediaType: "image/jpeg", data: btoa(binary) };
 }
 
-type Asked = NonNullable<Proposal["asked"]>;
+export type Asked = NonNullable<Proposal["asked"]>;
+type AskReply = { ok: boolean; status: number; data: { asked?: Asked; error?: string } };
+type AskSend = (note: string, photos: { mediaType: "image/jpeg"; data: string }[]) => Promise<AskReply>;
 
 /**
  * Under a proposal in Review: the stored sales it was priced from (tap one for photos and details;
@@ -99,16 +101,31 @@ export function SalesList({ sku, matching }: { sku: string; matching: string[] }
   );
 }
 
+/**
+ * "Ask Claude": the seller's note and up to 3 photos of their copy go to Claude, who re-weighs the price
+ * against the stored sales. `send` posts them (a batch proposal or a new Auto listing); the answer's
+ * title fills nothing until the seller taps "Use this title" (`onUse`) or the caller's own `actions`.
+ */
 export function AskClaude({
   sku,
+  send,
   asked,
+  intro,
   onAnswer,
   onUse,
+  actions,
 }: {
-  sku: string;
+  /** A batch proposal's SKU: asks through /api/batch/ask. */
+  sku?: string;
+  /** Or how to ask, for anything else. */
+  send?: AskSend;
   asked?: Asked;
+  /** Shown above the note box, e.g. why Claude needs more details. */
+  intro?: string;
   onAnswer: (a: Asked) => void;
-  onUse: (a: Asked) => void;
+  onUse?: (a: Asked) => void;
+  /** Replaces "Use this title" under the answer. */
+  actions?: (a: Asked) => ReactNode;
 }) {
   const [note, setNote] = useState(asked?.note ?? "");
   const [replies, setReplies] = useState<Record<string, string>>({});
@@ -142,11 +159,10 @@ export function AskClaude({
     if (!text.trim() && !photos.length) return setError("Write what you know about your copy or add a photo first.");
     setBusy(true);
     setError("");
-    const res = await request<{ asked?: Asked; error?: string }>("/api/batch/ask", {
-      sku,
-      note: text.trim(),
-      photos: photos.map(({ mediaType, data }) => ({ mediaType, data })),
-    });
+    const sent = photos.map(({ mediaType, data }) => ({ mediaType, data }));
+    const res: AskReply = send
+      ? await send(text.trim(), sent)
+      : await request<{ asked?: Asked; error?: string }>("/api/batch/ask", { sku, note: text.trim(), photos: sent });
     setBusy(false);
     if (res.ok && res.data.asked) {
       setReplies({});
@@ -163,6 +179,7 @@ export function AskClaude({
 
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-line p-2">
+      {intro && <p className="t-small">{intro}</p>}
       <label className="flex flex-col gap-1">
         <span className="t-caption text-muted">Ask Claude: add details about your copy (extras, pressing, defects)</span>
         <textarea className="field min-h-16" maxLength={600} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Working LED spine, booklet included" />
@@ -205,11 +222,14 @@ export function AskClaude({
             {asked.previousPrice !== null && asked.previousPrice !== asked.price ? ` (was ${money(asked.previousPrice)})` : ""}
             {asked.title ? ` · suggested title: ${asked.title}` : ""}
           </p>
-          {asked.title && (
-            <button type="button" className="link t-small self-start px-1 py-1" onClick={() => onUse(asked)}>
-              Use this title
-            </button>
-          )}
+          {actions
+            ? actions(asked)
+            : asked.title &&
+              onUse && (
+                <button type="button" className="link t-small self-start px-1 py-1" onClick={() => onUse(asked)}>
+                  Use this title
+                </button>
+              )}
           {(asked.questions?.length ?? 0) > 0 && (
             <div className="flex flex-col gap-2">
               <p className="t-caption text-muted">For a more accurate price, Claude needs to know:</p>
