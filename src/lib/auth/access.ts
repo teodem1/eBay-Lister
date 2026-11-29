@@ -117,7 +117,7 @@ export async function hasHeaderAccess(key: string | undefined, header: string | 
 }
 
 /**
- * Scheduled checks (Vercel Cron, the GitHub Actions schedule) call the /api/cron/ routes with
+ * Scheduled checks (Vercel Cron) call the /api/cron/ routes with
  * "Authorization: Bearer <CRON_SECRET>". Nothing else gets in that way, and nothing does while CRON_SECRET is unset.
  */
 export const CRON_PREFIX = "/api/cron/";
