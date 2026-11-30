@@ -1,5 +1,5 @@
 /**
- * POST /api/batch/review {skus} (phone only): moves open proposals to the Review tab, with their
+ * POST /api/batch/review {skus} (phone only): moves open (or failed) proposals to the Review tab, with their
  * proposed title, price and details, to edit and send later. Later runs skip them like open ones.
  */
 import { z } from "zod";
@@ -20,10 +20,12 @@ export async function POST(request: Request) {
     const now = new Date();
     let moved: Proposal[] = [];
     await updateProposals(b, now, (all) => {
-      moved = parsed.data.skus.map((sku) => all[sku]).filter((p) => p?.status === "open");
+      // A failed proposal (refused by the checks, or eBay said no) comes back with the seller's edits kept; a
+      // stale one does not, since the listing changed on eBay. Apply re-reads and re-checks it anyway.
+      moved = parsed.data.skus.map((sku) => all[sku]).filter((p) => p?.status === "open" || p?.status === "failed");
       if (!moved.length) return undefined;
       const next = { ...all };
-      for (const p of moved) next[p.sku] = { ...p, status: "review" };
+      for (const p of moved) next[p.sku] = { ...p, status: "review", result: undefined, doneAt: undefined };
       return next;
     });
     if (moved.length) {

@@ -153,7 +153,9 @@ Screens (phone first):
   Collection CD's price (`itemsForSku`: saved SKU, else the barcode in `BC-<barcode>-`) and the Auto draft (`syncSent`). `/api/batch/run`, `/apply` and `/dismiss` are phone only (not in
   `HEADER_ROUTES` in `src/lib/auth/access.ts`, so the key header never opens them; nor `/api/learning/outcome`). Records in Blob under `batch/` (`src/lib/liveBatch/store.ts`);
   every change goes through `updateIndex` / `updateProposals` / `saveRun` (conditional write on the file's ETag, redone on a
-  conflict), so two runs and the phone never overwrite each other. A text saved with a failed price counts as failed (re-queued).
+  conflict), so two runs and the phone never overwrite each other. A text saved with a failed price counts as failed (re-queued). A new title may drop words of the old one only when an item
+  specific still holds them, or when the seller typed it (`/api/batch/edit` sets `sellerTitle`); grades never change.
+  A failed proposal in "Recently done" has "Back to Review" (`/api/batch/review` takes failed ones, edits kept).
   A lowered price is listed at the sales-based `target` ÷ 0.85 (`offerRoom` in `src/lib/liveBatch/offers.ts`, same rule in
   the skill's `reprice.py`), so a typical Best Offer lands on it. "Send to Review" moves a proposal to the Review tab
   (`src/app/review/BatchReviewSection.tsx`, `/api/batch/review`): title and price editable (`/api/batch/edit`), "Send to
