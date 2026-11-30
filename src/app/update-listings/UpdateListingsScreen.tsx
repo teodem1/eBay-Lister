@@ -241,7 +241,7 @@ export default function UpdateListingsScreen() {
             <p className="t-title">Recently done</p>
             <ul className="flex flex-col gap-3">
               {recent.map((p) => (
-                <ProposalCard key={p.sku} p={p} />
+                <ProposalCard key={p.sku} p={p} onReview={p.status === "failed" ? () => toReview(p.sku) : undefined} disabled={!!busy} />
               ))}
             </ul>
           </>
@@ -356,6 +356,11 @@ function ProposalCard({
             Dismiss
           </button>
         </div>
+      )}
+      {!onToggle && onReview && (
+        <button type="button" className="btn btn-secondary self-start" onClick={onReview} disabled={disabled}>
+          Back to Review to fix and send again
+        </button>
       )}
       {/* White on purpose: eBay shows the description on white, so the preview matches it in dark mode too. */}
       {showText && <iframe title="Text added to the description" sandbox="" className="h-48 w-full rounded-xl border border-line bg-white" srcDoc={p.appendHtml} />}

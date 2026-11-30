@@ -304,8 +304,22 @@ describe("POST /api/batch/apply and dismiss", () => {
     expect([saved.status, saved.title, saved.price, saved.target]).toEqual(["review", "T edited", 12.5, 9.5]);
     applyProposal.mockResolvedValue({ status: "applied", result: { text: "updated", price: "updated", reason: "" } });
     await postApply(req("/api/batch/apply", json({ skus: [a], acceptPending: [] })));
-    expect(applyProposal.mock.calls[0][1]).toMatchObject({ title: "T edited", price: 12.5 });
+    expect(applyProposal.mock.calls[0][1]).toMatchObject({ title: "T edited", price: 12.5, sellerTitle: true });
     expect(index()[a].status).toBe("applied");
+  });
+
+  it("brings a refused proposal back to Review with the seller's edits", async () => {
+    const r = ((await (await run()).json()) as { run: BatchRun }).run;
+    const [a] = r.skus;
+    await postProposals(req("/api/batch/proposals", json({ runId: r.id, proposals: [proposal(a, r.id)] })));
+    await postReview(req("/api/batch/review", json({ skus: [a] })));
+    await postEdit(req("/api/batch/edit", json({ sku: a, title: "T edited", price: 18.99 })));
+    applyProposal.mockResolvedValue({ status: "failed", result: { text: "skipped", price: "skipped", reason: "Refused: drops words." } });
+    await postApply(req("/api/batch/apply", json({ skus: [a], acceptPending: [] })));
+    expect((await postReview(req("/api/batch/review", json({ skus: [a] })))).status).toBe(200);
+    const back = read<Record<string, Proposal>>("batch/proposals.json")[a];
+    expect([back.status, back.title, back.price, back.result]).toEqual(["review", "T edited", 18.99, undefined]);
+    expect(index()[a].status).toBe("review");
   });
 
   it("refuses an edit that is too long, not positive, or for a proposal already done", async () => {

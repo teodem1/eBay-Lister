@@ -72,9 +72,12 @@ export function checkProposal(live: LiveDetail, p: Proposal): string[] {
   const after = titleGrades(p.title);
   const addingOwn = before.grades === null && after.grades !== null && same(after.grades, ownGrades(live));
   if (!same(before.grades, after.grades) && !addingOwn) problems.push("The grades in the title changed; grades and condition never change.");
+  // A word may leave the title when an item specific still holds it (eBay search matches specifics too),
+  // e.g. "Art Rock" kept in Style to make room for "Rare Canadian Print".
   const kept = words(after.rest);
-  const missing = [...words(before.rest)].filter((w) => !kept.has(w)).sort();
-  if (missing.length) problems.push(`The new title drops words the old one has: ${missing.join(", ")}.`);
+  const inSpecifics = words(Object.values({ ...live.aspects, ...p.addAspects }).flat().join(" "));
+  const missing = [...words(before.rest)].filter((w) => !kept.has(w) && !inSpecifics.has(w)).sort();
+  if (missing.length && !p.sellerTitle) problems.push(`The new title drops words the old one has (and no item specific holds): ${missing.join(", ")}.`);
   const have = new Set(Object.keys(live.aspects).map((k) => k.trim().toLowerCase()));
   for (const [name, values] of Object.entries(p.addAspects)) {
     if (have.has(name.trim().toLowerCase())) problems.push(`Item specific ${name} already exists; values the listing has are never changed.`);

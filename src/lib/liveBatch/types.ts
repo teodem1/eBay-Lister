@@ -44,6 +44,8 @@ export interface Proposal {
   flags: string[];
   status: EntryStatus;
   result?: { text: string; price: string; reason: string };
+  /** The seller typed (or picked) this title on the phone: it may drop words of the old title. */
+  sellerTitle?: boolean;
   /** The last "Ask Claude" answer: the seller's note, Claude's reply, the sales it found matching (item ids), the
    * re-proposed price (applied to the proposal) and a suggested title (checked; fills the field only on "Use this"). */
   asked?: {

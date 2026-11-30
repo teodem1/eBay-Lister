@@ -31,7 +31,8 @@ export async function POST(request: Request) {
     await updateProposals(b, now, (all) => {
       const p = all[sku];
       if (!p || !isPending(p.status)) return (edited = undefined);
-      edited = { ...p, title, price };
+      // A title the seller typed is theirs to shorten: Apply then skips the "drops words" check (grades still checked).
+      edited = { ...p, title, price, ...(title !== p.title && { sellerTitle: true }) };
       return { ...all, [sku]: edited };
     });
     if (!edited) return Response.json({ error: "No open proposal for this listing." }, { status: 404 });

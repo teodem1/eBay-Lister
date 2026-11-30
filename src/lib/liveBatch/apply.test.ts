@@ -88,6 +88,17 @@ describe("checkProposal", () => {
     expect(checkProposal(live(), proposal({ title: "Genesis Wind & Wuthering 1976 CD (Disc: Near Mint / Inlay: Very Good)" })).join(" ")).toMatch(/rare/i);
   });
 
+  it("lets the seller's own title drop words, but never change the grades", () => {
+    const title = "Genesis Wind & Wuthering 1976 CD (Disc: Near Mint / Inlay: Very Good)";
+    expect(checkProposal(live(), proposal({ title, sellerTitle: true }))).toEqual([]);
+    expect(checkProposal(live(), proposal({ title: title.replace("Very Good", "Good"), sellerTitle: true })).join(" ")).toMatch(/grade/i);
+  });
+
+  it("lets a word leave the title when an item specific holds it", () => {
+    const title = "Genesis Wind & Wuthering 1976 CD (Disc: Near Mint / Inlay: Very Good)";
+    expect(checkProposal(live(), proposal({ title, addAspects: { Edition: ["Rare"] } }))).toEqual([]);
+  });
+
   it("refuses changed or missing grades, but allows their short form", () => {
     expect(checkProposal(live(), proposal({ title: NEW_TITLE.replace("Inlay: Very Good", "Inlay: Good") })).join(" ")).toMatch(/grade/i);
     expect(checkProposal(live(), proposal({ title: "Genesis Wind & Wuthering Rare 1976 CD" })).join(" ")).toMatch(/grade/i);
