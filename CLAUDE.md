@@ -201,7 +201,10 @@ Screens (phone first):
   up to 3 photos (`/api/listing/ask`, `collectionAskRequest` in `src/lib/collection/review.ts`; the answer is kept on the CD as
   `asked`). "Update eBay to $X" sends only Claude's price and title to `POST /api/listing/live` (`reviseLiveListing` in
   `listingEdits.ts`: skipped if the eBay title changed, Best Offer share kept) and copies the price onto the CD and the Auto draft.
-  Saving the picked price updates the eBay listing as any price edit does. Saving an edit to album,
+  Saving the picked price updates the eBay listing as any price edit does. When the sheet opens, an in-stock CD with a SKU or barcode reads its live listing once (`useLiveListing`,
+  `GET /api/listing/live?lite=1`, no sales read): "Open eBay listing" links to it ("Create eBay listing" only when none is live)
+  and an "eBay title" field (80 max) edits its title; a changed title goes with Save as `ebayTitle` to `/api/listing/update-details`,
+  which puts it as typed instead of swapping album/artist into the old one. Saving an edit to album,
   artist, year or price also updates the live eBay listing (`pushEditToEbay.ts` → `/api/listing/update-details` →
   `applyCollectionEdit` in `src/lib/ebay/listingEdits.ts`: reads the inventory item and offer, changes only the title's
   artist/album, those item specifics and the price (Best Offer decline kept at the same %), and puts them back). It uses

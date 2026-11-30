@@ -66,6 +66,25 @@ describe("applyCollectionEdit", () => {
     expect(item.product.aspects["Release Title"]).toEqual(["Meddle"]);
   });
 
+  it("puts the eBay title the seller typed as is, and leaves the item specifics alone", async () => {
+    const aspects = { "Release Title": ["Meddle"], Artist: ["Pink Floyd"] };
+    const c = fakeClient(offer, { product: { title: "Pink Floyd Meddle CD (Disc: Mint / Inlay: Mint)", aspects } });
+    const typed = "Pink Floyd Meddle 1971  Harvest Canada CD (Disc: Mint / Inlay: Mint)";
+    const r = await applyCollectionEdit(c as unknown as EbaySellClient, { sku: "BC-123-AAA", before: base, after: base, ebayTitle: typed }, { currency: "CAD" });
+    const [, item] = c.putInventoryItemRaw.mock.calls[0] as unknown as [string, { product: { title: string; aspects: Record<string, string[]> } }];
+    expect(item.product.title).toBe("Pink Floyd Meddle 1971 Harvest Canada CD (Disc: Mint / Inlay: Mint)");
+    expect(item.product.aspects).toEqual(aspects);
+    expect(r).toMatchObject({ status: "updated", changed: ["title"] });
+    expect(c.putOfferRaw).not.toHaveBeenCalled();
+  });
+
+  it("refuses an eBay title over 80 characters", async () => {
+    const c = fakeClient(offer);
+    const r = await applyCollectionEdit(c as unknown as EbaySellClient, { sku: "BC-123-AAA", before: base, after: base, ebayTitle: "x".repeat(81) }, { currency: "CAD" });
+    expect(r.status).toBe("not_found");
+    expect(c.putInventoryItemRaw).not.toHaveBeenCalled();
+  });
+
   it("says so when there is no live listing", async () => {
     const r = await applyCollectionEdit(fakeClient(null) as unknown as EbaySellClient, { barcode: "123", before: base, after: { ...base, price: 20 } }, { currency: "CAD" });
     expect(r.status).toBe("not_found");
