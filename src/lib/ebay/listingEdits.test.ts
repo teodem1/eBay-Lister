@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyCollectionEdit, patchedTitle, setAspect } from "./listingEdits";
+import { applyCollectionEdit, patchedTitle, reviseLiveListing, setAspect } from "./listingEdits";
 import type { EbaySellClient } from "./sell";
 
 describe("patchedTitle", () => {
@@ -69,5 +69,36 @@ describe("applyCollectionEdit", () => {
   it("says so when there is no live listing", async () => {
     const r = await applyCollectionEdit(fakeClient(null) as unknown as EbaySellClient, { barcode: "123", before: base, after: { ...base, price: 20 } }, { currency: "CAD" });
     expect(r.status).toBe("not_found");
+  });
+});
+
+describe("reviseLiveListing", () => {
+  const item = { product: { title: "Pink Floyd Meddle CD (Disc: Mint / Inlay: Near Mint)", aspects: { Artist: ["Pink Floyd"] } } };
+  const r = { sku: "BC-123-AAA", expectedTitle: item.product.title };
+  const defaults = { bestOfferMinPercent: 70, currency: "CAD" };
+
+  it("changes the title and the price, keeping Best Offer at the listing's own share", async () => {
+    const c = fakeClient(offer, item);
+    const title = "Pink Floyd Meddle CD Canada (Disc: Mint / Inlay: Near Mint)";
+    const out = await reviseLiveListing(c as unknown as EbaySellClient, { ...r, title, price: 20 }, defaults);
+    expect(out).toEqual({ status: "updated", sku: "BC-123-AAA", listingId: "L1", sent: { title, price: 20 } });
+    const [, put] = c.putInventoryItemRaw.mock.calls[0] as unknown as [string, typeof item];
+    expect(put.product).toEqual({ ...item.product, title });
+    const sent = c.putOfferRaw.mock.calls[0][0] as unknown as typeof offer;
+    expect(sent.pricingSummary.price.value).toBe("20.00");
+    expect(sent.listingPolicies.bestOfferTerms.autoDeclinePrice.value).toBe("15.00");
+  });
+
+  it("skips a listing whose title changed on eBay, and one already matching", async () => {
+    const c = fakeClient(offer, item);
+    expect(await reviseLiveListing(c as unknown as EbaySellClient, { ...r, expectedTitle: "Old", price: 20 }, defaults)).toMatchObject({ status: "skipped" });
+    expect(await reviseLiveListing(c as unknown as EbaySellClient, { ...r, price: 18.49 }, defaults)).toMatchObject({ status: "skipped" });
+    expect(c.putOfferRaw).not.toHaveBeenCalled();
+    expect(c.putInventoryItemRaw).not.toHaveBeenCalled();
+  });
+
+  it("refuses a title over 80 characters", async () => {
+    const c = fakeClient(offer, item);
+    expect(await reviseLiveListing(c as unknown as EbaySellClient, { ...r, title: "x".repeat(81) }, defaults)).toMatchObject({ status: "skipped" });
   });
 });

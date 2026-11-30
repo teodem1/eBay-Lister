@@ -4,6 +4,7 @@
  */
 import type { LookupResponse } from "../lookup";
 import type { PriceCheck } from "../pricing/priceCheck";
+import type { Proposal } from "../liveBatch/types";
 
 export interface CollectionItem {
   id: string;
@@ -32,6 +33,8 @@ export interface CollectionItem {
   priceCheck?: PriceCheck;
   /** When that check was made (ISO). */
   priceCheckedAt?: string;
+  /** The last "Review with Claude" answer about this CD's live listing (kept so its first price survives new asks). */
+  asked?: NonNullable<Proposal["asked"]>;
   addedAt: string;
   updatedAt: string;
 }
