@@ -191,6 +191,12 @@ Screens (phone first):
   the check saved on the CD (`priceCheck`/`priceCheckedAt`, trimmed by `trimCheck`, set when the listing screen or the Auto
   tab adds the CD, or by an earlier Collection check), else the Sort a pile 30-day cache (`collectionCheckKey`, then the by-name `collectionNameKey` Sort uses),
   else To list / Auto (same SKU or barcode). A new lookup runs only on tap ("Check sold prices" / "Check again").
+  "Review eBay listing with Claude" (`CollectionReview.tsx`, in-stock CDs with a SKU or barcode, above the form) reads the live
+  listing and its stored sales through phone-only `GET /api/listing/live` (`resolveSku` + `readListing` + `listingSales`, no
+  lookup), shows its title, price and sales (the CD's saved check first, `reviewSales`), and offers "Ask Claude" with a note and
+  up to 3 photos (`/api/listing/ask`, `collectionAskRequest` in `src/lib/collection/review.ts`; the answer is kept on the CD as
+  `asked`). "Update eBay to $X" sends only Claude's price and title to `POST /api/listing/live` (`reviseLiveListing` in
+  `listingEdits.ts`: skipped if the eBay title changed, Best Offer share kept) and copies the price onto the CD and the Auto draft.
   Saving the picked price updates the eBay listing as any price edit does. Saving an edit to album,
   artist, year or price also updates the live eBay listing (`pushEditToEbay.ts` → `/api/listing/update-details` →
   `applyCollectionEdit` in `src/lib/ebay/listingEdits.ts`: reads the inventory item and offer, changes only the title's

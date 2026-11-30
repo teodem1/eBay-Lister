@@ -19,7 +19,7 @@ type Found = { check: PriceCheck; at?: string };
  * was listed (or checked here before), else the 30-day cache shared with Sort a
  * pile, else a check saved on To list or Auto (same barcode or SKU).
  */
-function savedCheck(item: CollectionItem): Found | undefined {
+export function savedCheck(item: CollectionItem): Found | undefined {
   if (reusable(item.priceCheck)) return { check: item.priceCheck!, at: item.priceCheckedAt };
   // Sort a pile caches by name (no barcode), so both keys are tried.
   const hit = priceCache.entry(collectionCheckKey(item)) ?? priceCache.entry(collectionNameKey(item));

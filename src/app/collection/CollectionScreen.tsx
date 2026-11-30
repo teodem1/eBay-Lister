@@ -25,6 +25,7 @@ import {
 import { collectionStore, useCollection } from "@/lib/collection/store";
 import { pushEditToEbay, type EbaySync } from "./pushEditToEbay";
 import CollectionSoldPrices from "./CollectionSoldPrices";
+import CollectionReview from "./CollectionReview";
 import { saveTextFile } from "@/lib/native/share";
 
 const SORTS: { key: SortKey; label: string }[] = [
@@ -385,6 +386,13 @@ function EditSheet({ item, allCategories, onClose }: { item: CollectionItem; all
             <Icon name="close" />
           </button>
         </div>
+
+        {/* Outside the form, so Enter in Claude's answer boxes never saves the sheet. */}
+        {!isSold(item) && (item.sku || item.barcode) && (
+          <div className="mt-4">
+            <CollectionReview item={item} onPriceSent={(p) => setPrice(p.toFixed(2))} />
+          </div>
+        )}
 
         <form
           className="mt-4 flex flex-col gap-4"

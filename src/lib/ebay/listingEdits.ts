@@ -66,7 +66,7 @@ export function setAspect(aspects: Record<string, string[]>, names: string[], va
 }
 
 /** The SKU to edit: the one given, else the only live listing for the barcode. */
-async function resolveSku(client: EbaySellClient, edit: CollectionEdit): Promise<{ sku: string; offer: Record<string, unknown> } | { reason: string }> {
+export async function resolveSku(client: EbaySellClient, edit: Pick<CollectionEdit, "sku" | "barcode">): Promise<{ sku: string; offer: Record<string, unknown> } | { reason: string }> {
   const live = (offers: Record<string, unknown>[]) => offers.find((o) => o.status === "PUBLISHED");
   if (edit.sku) {
     const offer = live(await client.getOffersRaw(edit.sku));
@@ -140,4 +140,67 @@ export async function applyCollectionEdit(
   }
 
   return changed.length ? { status: "updated", sku, listingId, changed, ...live } : { status: "unchanged", sku, listingId };
+}
+
+/** A reviewed change to one live listing (Collection > Review with Claude): a new title, a new price, or both. */
+export interface LiveRevision {
+  sku: string;
+  /** The title the phone was shown; the listing is skipped when eBay has another one now. */
+  expectedTitle: string;
+  title?: string;
+  price?: number;
+}
+
+export type RevisionResult =
+  | { status: "updated"; sku: string; listingId?: string; sent: { title?: string; price?: number } }
+  | { status: "skipped"; sku: string; reason: string };
+
+/**
+ * Puts a reviewed title and/or price on a live listing. Reads the inventory item and offer as eBay has
+ * them and changes only those two fields (price with this listing's own Best Offer share kept), so
+ * description, photos, item specifics and policies stay as they are.
+ */
+export async function reviseLiveListing(
+  client: EbaySellClient,
+  r: LiveRevision,
+  defaults: { bestOfferMinPercent?: number; currency: string },
+): Promise<RevisionResult> {
+  const skip = (reason: string): RevisionResult => ({ status: "skipped", sku: r.sku, reason });
+  const title = r.title?.replace(/\s+/g, " ").trim();
+  if (r.title !== undefined && (!title || title.length > TITLE_MAX)) return skip("The new title is empty or over 80 characters.");
+  const item = await client.getInventoryItemRaw(r.sku);
+  if (!item) return skip("eBay has no inventory item for this listing any more.");
+  const offer = (await client.getOffersRaw(r.sku)).find((o) => o.status === "PUBLISHED");
+  if (!offer) return skip("The listing is no longer live (it sold or ended).");
+  const product = { ...((item.product as Record<string, unknown>) ?? {}) };
+  if (String(product.title ?? "") !== r.expectedTitle) return skip("The listing changed on eBay since you opened it. Open it again.");
+  const listingId = (offer.listing as { listingId?: string } | undefined)?.listingId;
+  const sent: { title?: string; price?: number } = {};
+
+  if (title && title !== product.title) {
+    await client.putInventoryItemRaw(r.sku, { ...item, product: { ...product, title } });
+    sent.title = title;
+  }
+  const oldPrice = Number((offer.pricingSummary as { price?: { value?: string } } | undefined)?.price?.value);
+  const price = r.price === undefined ? undefined : Math.round(r.price * 100) / 100;
+  if (price !== undefined && price > 0 && !(Math.abs(price - oldPrice) < 0.005)) {
+    const policies = { ...((offer.listingPolicies as Record<string, unknown>) ?? {}) };
+    policies.bestOfferTerms = rescaleBestOfferTerms(
+      policies.bestOfferTerms as Record<string, unknown> | undefined,
+      oldPrice,
+      price,
+      defaults.bestOfferMinPercent,
+      defaults.currency,
+    );
+    if (policies.bestOfferTerms === undefined) delete policies.bestOfferTerms;
+    const currency = (offer.pricingSummary as { price?: { currency?: string } } | undefined)?.price?.currency ?? defaults.currency;
+    await client.putOfferRaw({
+      ...offer,
+      listingPolicies: policies,
+      pricingSummary: { ...(offer.pricingSummary as object), price: { value: price.toFixed(2), currency } },
+    });
+    sent.price = price;
+  }
+  if (!sent.title && sent.price === undefined) return skip("Nothing to change: eBay already has this title and price.");
+  return { status: "updated", sku: r.sku, listingId, sent };
 }
