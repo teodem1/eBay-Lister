@@ -25,7 +25,9 @@ import { pushEditToEbay, type EbaySync } from "./pushEditToEbay";
 import CollectionSoldPrices from "./CollectionSoldPrices";
 import CollectionReview from "./CollectionReview";
 import { saveTextFile } from "@/lib/native/share";
+import { TITLE_MAX } from "@/lib/listing/limits";
 import { useAutoGenres } from "./useAutoGenres";
+import { useLiveListing } from "./useLiveListing";
 
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "recent", label: "Recently added" },
@@ -305,6 +307,13 @@ function EditSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
   const [year, setYear] = useState(item.year ? String(item.year) : "");
   const [price, setPrice] = useState(item.price !== undefined ? item.price.toFixed(2) : "");
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const live = useLiveListing(item);
+  // null = not touched: the field shows eBay's title as it is.
+  const [typedTitle, setTypedTitle] = useState<string | null>(null);
+  const ebayTitle = typedTitle ?? (live.state === "live" ? live.title : "");
+  const newEbayTitle = live.state === "live" && typedTitle !== null ? typedTitle.replace(/\s+/g, " ").trim() : "";
+  const ebayTitleChanged = live.state === "live" && !!newEbayTitle && newEbayTitle !== live.title;
+  const ebayTitleValid = typedTitle === null || (newEbayTitle.length > 0 && newEbayTitle.length <= TITLE_MAX);
   const [sync, setSync] = useState<EbaySync | null>(null);
 
   const priceNum = price.trim() === "" ? undefined : Number(price);
@@ -344,10 +353,15 @@ function EditSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
     // Album, artist, year and price also change the live eBay listing.
     const onEbay =
       (item.sku || item.barcode) &&
-      (after.title !== item.title || after.artist !== item.artist || after.year !== item.year || (after.price !== undefined && after.price !== item.price));
+      (ebayTitleChanged ||
+        after.title !== item.title ||
+        after.artist !== item.artist ||
+        after.year !== item.year ||
+        (after.price !== undefined && after.price !== item.price));
     if (!onEbay) return close();
     setSync({ state: "working" });
-    const result = await pushEditToEbay(item, after);
+    const sku = live.state === "live" ? live.sku : item.sku;
+    const result = await pushEditToEbay({ ...item, sku }, after, ebayTitleChanged ? newEbayTitle : undefined);
     setSync(result);
     if (result.state === "done") setTimeout(close, 1200);
   }
@@ -392,7 +406,7 @@ function EditSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
           className="mt-4 flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (priceValid && yearValid) save();
+            if (priceValid && yearValid && ebayTitleValid) save();
           }}
         >
           <label className="block">
@@ -403,6 +417,25 @@ function EditSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
             <span className="label">Artist or group</span>
             <input className="field" value={artist} onChange={(e) => setArtist(e.target.value)} />
           </label>
+          {live.state === "live" && (
+            <label className="block">
+              <span className="label flex justify-between gap-2">
+                <span>eBay title</span>
+                <span className={`tabular-nums ${ebayTitle.trim().length > TITLE_MAX ? "text-bad-ink" : "text-muted"}`}>
+                  {ebayTitle.trim().length}/{TITLE_MAX}
+                </span>
+              </span>
+              <textarea
+                className="field min-h-20 resize-none"
+                rows={2}
+                value={ebayTitle}
+                maxLength={TITLE_MAX + 20}
+                onChange={(e) => setTypedTitle(e.target.value.replace(/\n/g, " "))}
+                aria-invalid={!ebayTitleValid}
+              />
+              <span className="hint">Saving sends a changed title to the live eBay listing.</span>
+            </label>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="label">Release year</span>
@@ -453,7 +486,7 @@ function EditSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
               Close
             </button>
           ) : (
-            <button type="submit" className="btn btn-primary btn-lg" disabled={!priceValid || !yearValid || sync?.state === "working"}>
+            <button type="submit" className="btn btn-primary btn-lg" disabled={!priceValid || !yearValid || !ebayTitleValid || sync?.state === "working"}>
               {sync?.state === "working" ? (
                 <>
                   <Spinner /> Updating eBay…
@@ -467,10 +500,20 @@ function EditSheet({ item, onClose }: { item: CollectionItem; onClose: () => voi
               )}
             </button>
           )}
-          <Link href={`/listing?${listing}`} className="btn btn-secondary">
-            Create eBay listing
-            <Icon name="arrow" size={18} />
-          </Link>
+          {live.state === "live" && live.url ? (
+            <a href={live.url} target="_blank" rel="noreferrer" className="btn btn-secondary">
+              <Icon name="external" size={18} /> Open eBay listing
+            </a>
+          ) : live.state === "loading" ? (
+            <button type="button" className="btn btn-secondary" disabled>
+              <Spinner /> Finding the eBay listing…
+            </button>
+          ) : (
+            <Link href={`/listing?${listing}`} className="btn btn-secondary">
+              Create eBay listing
+              <Icon name="arrow" size={18} />
+            </Link>
+          )}
           <button
             type="button"
             className={`btn ${confirmRemove ? "bg-bad-soft text-bad-ink" : "text-bad-ink"}`}

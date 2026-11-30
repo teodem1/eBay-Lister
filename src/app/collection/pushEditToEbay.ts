@@ -13,9 +13,10 @@ type Fields = { title: string; artist: string; year?: number; price?: number };
 
 /**
  * Sends a Collection edit to /api/listing/update-details so the CD's live eBay
- * listing gets the same album, artist, year and price. Never throws.
+ * listing gets the same album, artist, year and price (and the eBay title the
+ * seller typed, when they changed it). Never throws.
  */
-export async function pushEditToEbay(item: CollectionItem, after: Fields): Promise<EbaySync> {
+export async function pushEditToEbay(item: CollectionItem, after: Fields, ebayTitle?: string): Promise<EbaySync> {
   try {
     const res = await fetch("/api/listing/update-details", {
       method: "POST",
@@ -25,6 +26,7 @@ export async function pushEditToEbay(item: CollectionItem, after: Fields): Promi
         barcode: item.barcode,
         before: { title: item.title, artist: item.artist, year: item.year, price: item.price },
         after,
+        ...(ebayTitle ? { ebayTitle } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));

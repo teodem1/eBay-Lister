@@ -14,6 +14,8 @@ export interface CollectionEdit {
   /** What the Collection had before the edit, to find them in the eBay title. */
   before: { title: string; artist: string; year?: number; price?: number };
   after: { title: string; artist: string; year?: number; price?: number };
+  /** The whole eBay title the seller typed in Collection; replaces the title as is (else album/artist are swapped in it). */
+  ebayTitle?: string;
 }
 
 export type EditResult =
@@ -98,7 +100,9 @@ export async function applyCollectionEdit(
   let live: { title?: string; aspects?: Record<string, string[]> } = {};
 
   const { before, after } = edit;
-  const textChanged = before.title !== after.title || before.artist !== after.artist || before.year !== after.year;
+  const ebayTitle = edit.ebayTitle?.replace(/\s+/g, " ").trim() || undefined;
+  if (ebayTitle && ebayTitle.length > TITLE_MAX) return { status: "not_found", reason: `The eBay title is over ${TITLE_MAX} characters.` };
+  const textChanged = before.title !== after.title || before.artist !== after.artist || before.year !== after.year || !!ebayTitle;
   if (textChanged) {
     const item = await client.getInventoryItemRaw(sku);
     if (!item) return { status: "not_found", reason: "eBay has no inventory item for this listing any more." };
@@ -108,13 +112,13 @@ export async function applyCollectionEdit(
     if (before.title !== after.title && after.title.trim()) aspects = setAspect(aspects, ALBUM, after.title.trim());
     if (before.year !== after.year) aspects = setAspect(aspects, YEAR, after.year ? String(after.year) : undefined);
     const oldTitle = String(product.title ?? "");
-    const newTitle = patchedTitle(oldTitle, before, after);
+    const newTitle = ebayTitle ?? patchedTitle(oldTitle, before, after);
     product.aspects = aspects;
     product.title = newTitle;
     await client.putInventoryItemRaw(sku, { ...item, product });
     live = { title: newTitle, aspects };
     if (newTitle !== oldTitle) changed.push("title");
-    changed.push("item specifics");
+    if (before.title !== after.title || before.artist !== after.artist || before.year !== after.year) changed.push("item specifics");
   }
 
   const price = after.price;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TITLE_MAX } from "@/lib/listing/limits";
 import { getEbayConfig } from "@/lib/ebay/config";
 import { applyCollectionEdit } from "@/lib/ebay/listingEdits";
 import { EbayApiError, EbaySellClient } from "@/lib/ebay/sell";
@@ -14,6 +15,7 @@ const Body = z.object({
   barcode: z.string().max(20).optional(),
   before: Fields,
   after: Fields,
+  ebayTitle: z.string().min(1).max(TITLE_MAX).optional(),
 });
 
 /** POST a Collection edit (album, artist, year, price): updates the CD's live eBay listing. */
