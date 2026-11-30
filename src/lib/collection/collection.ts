@@ -20,8 +20,10 @@ export interface CollectionItem {
   price?: number;
   /** "estimate" = median of current eBay listings at scan time; "manual" = set by the user. */
   priceSource?: "estimate" | "manual";
-  /** User-assignable categories, e.g. genre or shelf. */
+  /** The CD's genre (filter chips). Claude picks it (see ./genres.ts); until then, genre tags from the scan or listing. */
   categories: string[];
+  /** "claude" once Claude picked the category; CDs without it are sent to Claude when Collection opens. */
+  categoriesBy?: "claude";
   /** The eBay listing's SKU, when the CD was listed from this app (edits are pushed to it). */
   sku?: string;
   /** When the CD sold (YYYY-MM-DD). Set = sold; it then leaves the inventory value. */
@@ -220,6 +222,7 @@ export function parseBackup(json: string): CollectionItem[] {
       id: typeof x.id === "string" ? x.id : newId(),
       artist: typeof x.artist === "string" ? x.artist : "",
       categories: Array.isArray(x.categories) ? x.categories.filter((c) => typeof c === "string") : [],
+      categoriesBy: x.categoriesBy === "claude" ? ("claude" as const) : undefined,
       soldAt: typeof x.soldAt === "string" && x.soldAt ? x.soldAt : undefined,
       soldPrice: typeof x.soldPrice === "number" && Number.isFinite(x.soldPrice) ? x.soldPrice : undefined,
       addedAt: typeof x.addedAt === "string" ? x.addedAt : new Date().toISOString(),
@@ -332,7 +335,9 @@ export function saveReviewed(items: CollectionItem[], item: CollectionItem): { i
     ...Object.fromEntries(Object.entries(item).filter(([, v]) => v !== undefined && v !== "")),
     id: old.id,
     addedAt: old.addedAt,
-    categories: item.categories.reduce(withCategory, old.categories),
+    // Claude's genre stays; otherwise the listing's genre joins what was there.
+    categories: old.categoriesBy === "claude" ? old.categories : item.categories.reduce(withCategory, old.categories),
+    categoriesBy: old.categoriesBy,
   };
   const next = [...items];
   next[i] = merged;

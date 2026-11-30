@@ -6,7 +6,6 @@ import { AppBar, Icon, Spinner, TabBar } from "@/components/ui";
 import {
   CURRENCY,
   allCategories,
-  cleanCategory,
   filterItems,
   isSold,
   markSold,
@@ -17,7 +16,6 @@ import {
   soldTotal,
   today,
   totalValue,
-  withCategory,
   type CollectionItem,
   type SortKey,
   type StatusFilter,
@@ -26,6 +24,7 @@ import { collectionStore, useCollection } from "@/lib/collection/store";
 import { pushEditToEbay, type EbaySync } from "./pushEditToEbay";
 import CollectionSoldPrices from "./CollectionSoldPrices";
 import { saveTextFile } from "@/lib/native/share";
+import { useAutoGenres } from "./useAutoGenres";
 
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "recent", label: "Recently added" },
@@ -51,6 +50,7 @@ export default function CollectionScreen() {
   const soldCount = useMemo(() => items.filter(isSold).length, [items]);
   const inStock = useMemo(() => items.filter((i) => !isSold(i)), [items]);
   const categories = useMemo(() => allCategories(items), [items]);
+  const genres = useAutoGenres(items, hydrated);
   const shown = useMemo(() => filterItems(items, { query, category, sort, status }), [items, query, category, sort, status]);
   const inView = status === "all" ? items.length : status === "sold" ? soldCount : inStock.length;
   const filtered = query.trim() !== "" || !!category;
@@ -98,7 +98,7 @@ export default function CollectionScreen() {
                 <input
                   id="collection-search"
                   type="search"
-                  placeholder="Search album, artist, year, category"
+                  placeholder="Search album, artist, year, genre"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="field h-12 pl-11"
@@ -106,9 +106,9 @@ export default function CollectionScreen() {
               </div>
 
               {categories.length > 0 && (
-                <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label="Filter by category">
+                <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="group" aria-label="Filter by genre">
                   <FilterChip on={!category} onClick={() => setCategory(undefined)}>
-                    Any category
+                    Any genre
                   </FilterChip>
                   {categories.map((c) => (
                     <FilterChip
@@ -120,6 +120,11 @@ export default function CollectionScreen() {
                     </FilterChip>
                   ))}
                 </div>
+              )}
+              {genres.working && (
+                <p className="t-small flex items-center gap-2 px-1 text-muted" role="status">
+                  <Spinner /> Claude is sorting your CDs by genre…
+                </p>
               )}
 
               <div className="flex items-center justify-between gap-3 px-1">
@@ -151,7 +156,7 @@ export default function CollectionScreen() {
                   ? status === "unsold"
                     ? "Every CD here is sold. Tap Sold to see them."
                     : "No CDs here yet."
-                  : "No CDs match. Try another search or category."}
+                  : "No CDs match. Try another search or genre."}
               </p>
             ) : (
               <ul className="card divide-y divide-line overflow-hidden p-0">
@@ -173,7 +178,6 @@ export default function CollectionScreen() {
         <EditSheet
           key={editItem.id}
           item={editItem}
-          allCategories={categories.map((c) => c.name)}
           onClose={() => setEditing(null)}
         />
       )}
@@ -294,13 +298,11 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => voi
   );
 }
 
-function EditSheet({ item, allCategories, onClose }: { item: CollectionItem; allCategories: string[]; onClose: () => void }) {
+function EditSheet({ item, onClose }: { item: CollectionItem; onClose: () => void }) {
   const [title, setTitle] = useState(item.title);
   const [artist, setArtist] = useState(item.artist);
   const [year, setYear] = useState(item.year ? String(item.year) : "");
   const [price, setPrice] = useState(item.price !== undefined ? item.price.toFixed(2) : "");
-  const [cats, setCats] = useState(item.categories);
-  const [newCat, setNewCat] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [sync, setSync] = useState<EbaySync | null>(null);
 
@@ -308,7 +310,6 @@ function EditSheet({ item, allCategories, onClose }: { item: CollectionItem; all
   const priceValid = priceNum === undefined || (Number.isFinite(priceNum) && priceNum >= 0);
   const yearNum = year.trim() === "" ? undefined : Number(year);
   const yearValid = yearNum === undefined || (Number.isInteger(yearNum) && yearNum > 1800 && yearNum < 2200);
-  const suggestions = allCategories.filter((c) => !cats.some((x) => x.toLowerCase() === c.toLowerCase()));
 
   // Android back button (and browser back) closes the sheet instead of leaving
   // the screen: opening adds a history entry, back pops it.
@@ -327,14 +328,8 @@ function EditSheet({ item, allCategories, onClose }: { item: CollectionItem; all
     else onClose();
   }
 
-  function addCat(c: string) {
-    setCats((list) => withCategory(list, c));
-    setNewCat("");
-  }
-
   async function save() {
     const priceChanged = priceNum !== item.price;
-    const pending = cleanCategory(newCat);
     const after = {
       title: title.trim() || item.title,
       artist: artist.trim(),
@@ -344,7 +339,6 @@ function EditSheet({ item, allCategories, onClose }: { item: CollectionItem; all
     collectionStore.update(item.id, {
       ...after,
       priceSource: priceNum === undefined ? undefined : priceChanged ? "manual" : item.priceSource,
-      categories: pending ? withCategory(cats, pending) : cats,
     });
     // Album, artist, year and price also change the live eBay listing.
     const onEbay =
@@ -428,59 +422,16 @@ function EditSheet({ item, allCategories, onClose }: { item: CollectionItem; all
           )}
           {!isSold(item) && <CollectionSoldPrices item={item} price={priceValid ? priceNum : undefined} onPick={(p) => setPrice(p.toFixed(2))} />}
 
-          <fieldset>
-            <legend className="label">Categories</legend>
-            {cats.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {cats.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setCats((list) => list.filter((x) => x !== c))}
-                    className="chip-toggle"
-                    aria-pressed
-                    aria-label={`Remove category ${c}`}
-                  >
-                    {c}
-                    <Icon name="close" size={14} strokeWidth={2.4} />
-                  </button>
-                ))}
-              </div>
+          <p className="t-small text-muted">
+            Genre:{" "}
+            {item.categoriesBy === "claude" ? (
+              <>
+                <span className="font-semibold text-foreground">{item.categories.join(", ")}</span> · picked by Claude
+              </>
+            ) : (
+              "Claude picks it when the collection opens"
             )}
-            <div className="flex gap-2">
-              <input
-                className="field"
-                placeholder="Add a category, e.g. Jazz"
-                value={newCat}
-                list="category-suggestions"
-                onChange={(e) => setNewCat(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addCat(newCat);
-                  }
-                }}
-              />
-              <button type="button" className="btn btn-secondary shrink-0" disabled={!newCat.trim()} onClick={() => addCat(newCat)}>
-                Add
-              </button>
-            </div>
-            <datalist id="category-suggestions">
-              {suggestions.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-            {suggestions.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {suggestions.slice(0, 8).map((c) => (
-                  <button key={c} type="button" onClick={() => addCat(c)} className="chip-toggle text-muted">
-                    <Icon name="plus" size={14} strokeWidth={2.4} />
-                    {c}
-                  </button>
-                ))}
-              </div>
-            )}
-          </fieldset>
+          </p>
 
           <SoldSection item={item} listedPrice={priceNum} />
 
