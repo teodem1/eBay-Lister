@@ -6,6 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { saveReviewed, type CollectionItem } from "./collection";
+import { applyGenres } from "./genres";
 
 const KEY = "ebay-lister:collection:v1";
 // What the scan found, waiting for the listing screen to save it with the reviewed details.
@@ -66,6 +67,11 @@ export const collectionStore = {
   },
   update(id: string, patch: Partial<CollectionItem>) {
     write(read().map((x) => (x.id === id ? { ...x, ...patch, updatedAt: new Date().toISOString() } : x)));
+  },
+  /** Puts Claude's genre picks on the CDs (not an edit, so updatedAt stays). */
+  setGenres(picks: { id: string; genre: string }[]) {
+    const next = applyGenres(read(), picks);
+    if (next !== read()) write(next);
   },
   remove(id: string) {
     write(read().filter((x) => x.id !== id));
